@@ -1,0 +1,16 @@
+{
+  "name": "Alejandro & Eileen · Entrenamiento en Pareja",
+  "short_name": "Ale & Eileen",
+  "description": "Tracker de entrenamiento en casa PPL de 3 semanas, técnica en video y hábitos diarios.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0a080d",
+  "theme_color": "#0a080d",
+  "icons": [
+    {
+      "src": "./assets/stickers/badge-heart.png",
+      "sizes": "256x256",
+      "type": "image/png"
+    }
+  ]
+}
