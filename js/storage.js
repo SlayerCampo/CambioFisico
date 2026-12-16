@@ -22,7 +22,7 @@
 
   function createDefaultState() {
     return {
-      activeProfile: 'alejandro',
+      theme: 'light',
       cycleStartMonday: formatLocalDate(getMondayOfDate(new Date())),
       manualWeek: null, // null = auto rotate from cycleStartMonday, or 1/2/3
       goldenRulesOpen: false,

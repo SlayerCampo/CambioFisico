@@ -4,8 +4,8 @@
   "description": "Tracker de entrenamiento en casa PPL de 3 semanas, técnica en video y hábitos diarios.",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#0a080d",
-  "theme_color": "#0a080d",
+  "background_color": "#fff6f8",
+  "theme_color": "#fff6f8",
   "icons": [
     {
       "src": "./assets/stickers/badge-heart.png",

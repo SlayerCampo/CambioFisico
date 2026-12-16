@@ -25,12 +25,16 @@
   let activeVideo = null;
   let activeVideoSource = 'youtube'; // 'youtube' | 'local'
 
+  let currentView = 'menu'; // 'menu' | 'alejandro' | 'eileen'
+
   // DOM references (must be initialized before WorkoutTimer emits initial snapshot)
   const mainEl = document.getElementById('app-main');
+  const topLeftEl = document.getElementById('top-left');
+  const streakPillEl = document.getElementById('streak-pill');
   const streakCountEl = document.getElementById('streak-count');
-  const tabAlejandroBtn = document.getElementById('tab-alejandro');
-  const tabEileenBtn = document.getElementById('tab-eileen');
   const openTimerBtn = document.getElementById('open-timer-btn');
+  const themeToggleBtn = document.getElementById('theme-toggle-btn');
+  const metaThemeColor = document.getElementById('meta-theme-color');
   const toastEl = document.getElementById('app-toast');
 
   // Modals
@@ -87,20 +91,118 @@
       .replace(/"/g, '&quot;');
   }
 
+  function applyTheme(theme) {
+    const t = theme === 'dark' ? 'dark' : 'light';
+    state.theme = t;
+    document.documentElement.setAttribute('data-theme', t);
+    if (metaThemeColor) {
+      metaThemeColor.setAttribute('content', t === 'dark' ? '#1c1724' : '#fff6f8');
+    }
+    if (themeToggleBtn) {
+      themeToggleBtn.innerHTML = t === 'dark' ? icon('sun', 19) : icon('moon', 19);
+      themeToggleBtn.title = t === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo noche';
+      themeToggleBtn.setAttribute('aria-label', themeToggleBtn.title);
+    }
+  }
+
+  function navigateTo(view) {
+    currentView = view;
+    window.scrollTo(0, 0);
+    renderApp();
+  }
+
   function updateHeader() {
     const { streak } = Storage.getStreakInfo(state);
     streakCountEl.textContent = `${streak} ${streak === 1 ? 'día' : 'días'}`;
 
-    const isAle = state.activeProfile === 'alejandro';
-    tabAlejandroBtn.classList.toggle('is-active', isAle);
-    tabAlejandroBtn.setAttribute('aria-selected', String(isAle));
-    tabEileenBtn.classList.toggle('is-active', !isAle);
-    tabEileenBtn.setAttribute('aria-selected', String(!isAle));
+    const isMenu = currentView === 'menu';
+    const isAle = currentView === 'alejandro';
+
+    streakPillEl.style.display = isAle ? 'inline-flex' : 'none';
+    openTimerBtn.style.display = isAle ? 'inline-grid' : 'none';
+
+    if (isMenu) {
+      topLeftEl.innerHTML = `<span class="top-brand-mini">Alejandro <span class="amp">&amp;</span> Eileen</span>`;
+    } else {
+      topLeftEl.innerHTML = `
+        <button type="button" class="back-menu-btn" id="back-to-menu-btn">
+          ${icon('chevronLeft', 16)}
+          <span>Menú</span>
+        </button>
+        <span class="top-brand-mini">${isAle ? 'Alejandro' : 'Eileen'}</span>
+      `;
+      const backBtn = document.getElementById('back-to-menu-btn');
+      if (backBtn) backBtn.addEventListener('click', () => navigateTo('menu'));
+    }
+  }
+
+  function renderMenuView() {
+    const { streak } = Storage.getStreakInfo(state);
+    const activeWeek = Storage.getActiveWeek(state);
+    const todayWId = todayDow === 0 || todayDow === 6 ? null : DATA.PPL_ROTATION[activeWeek][todayDow];
+    const todaySummary = todayWId ? `Hoy: ${DATA.WORKOUTS[todayWId].title}` : 'Hoy: Día de descanso';
+    const cheeredToday = state.eileenCheers.lastDate === todayKey;
+
+    return `
+      <div class="home-menu">
+        <section class="home-hero">
+          <div class="home-sticker">
+            <img src="./assets/stickers/couple-hero.gif" alt="Alejandro y Eileen entrenando juntos" decoding="async" />
+          </div>
+          <div class="home-kicker">
+            ${icon('heartFilled', 12)}
+            <span>Home Gym · En Pareja</span>
+          </div>
+          <h1 class="home-title">Alejandro <span class="amp">&amp;</span> Eileen</h1>
+          <p class="home-sub">Elige tu perfil para abrir tu rutina y hábitos de hoy.</p>
+        </section>
+
+        <section class="menu-options" aria-label="Seleccionar perfil">
+          <button type="button" class="menu-choice-card is-alejandro" data-choose-profile="alejandro">
+            <div class="choice-sticker">
+              <img src="./assets/stickers/couple-abs.gif" alt="Perfil de Alejandro" decoding="async" />
+            </div>
+            <div class="choice-body">
+              <div class="choice-name-row">
+                <img src="./assets/stickers/badge-pull.png" alt="" decoding="async" />
+                <h2 class="choice-name">Alejandro</h2>
+              </div>
+              <p class="choice-meta">Ciclo PPL · Semana ${activeWeek} · Videos y hábitos</p>
+              <div class="choice-pills">
+                <span class="soft-pill peach">${todaySummary}</span>
+                <span class="soft-pill mint tabular">${streak} ${streak === 1 ? 'día' : 'días'} racha</span>
+              </div>
+            </div>
+            <span class="choice-arrow">${icon('chevronRight', 18)}</span>
+          </button>
+
+          <button type="button" class="menu-choice-card is-eileen" data-choose-profile="eileen">
+            <div class="choice-sticker">
+              <img src="./assets/stickers/eileen-gym.gif" alt="Perfil de Eileen" decoding="async" />
+            </div>
+            <div class="choice-body">
+              <div class="choice-name-row">
+                <img src="./assets/stickers/badge-heart.png" alt="" decoding="async" />
+                <h2 class="choice-name">Eileen</h2>
+              </div>
+              <p class="choice-meta">Rutina personalizada en preparación con amor</p>
+              <div class="choice-pills">
+                <span class="soft-pill rose">Próximamente</span>
+                ${cheeredToday ? '<span class="soft-pill lav">Ánimo enviado hoy</span>' : '<span class="soft-pill lav">Mandar ánimo</span>'}
+              </div>
+            </div>
+            <span class="choice-arrow">${icon('chevronRight', 18)}</span>
+          </button>
+        </section>
+      </div>
+    `;
   }
 
   function renderApp() {
     updateHeader();
-    if (state.activeProfile === 'eileen') {
+    if (currentView === 'menu') {
+      mainEl.innerHTML = renderMenuView();
+    } else if (currentView === 'eileen') {
       mainEl.innerHTML = renderEileenView();
     } else {
       mainEl.innerHTML = renderAlejandroView();
@@ -694,6 +796,13 @@
   }
 
   function bindDynamicEvents() {
+    // Home Menu Profile Cards
+    mainEl.querySelectorAll('[data-choose-profile]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        navigateTo(btn.getAttribute('data-choose-profile'));
+      });
+    });
+
     // Golden Rules Accordion
     const rulesBtn = document.getElementById('toggle-golden-rules');
     if (rulesBtn) {
@@ -1091,18 +1200,11 @@
   }
 
   // Static Event Listeners
-  tabAlejandroBtn.addEventListener('click', () => {
-    if (state.activeProfile === 'alejandro') return;
-    state.activeProfile = 'alejandro';
+  themeToggleBtn.addEventListener('click', () => {
+    const next = state.theme === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
     Storage.saveState(state);
-    renderApp();
-  });
-
-  tabEileenBtn.addEventListener('click', () => {
-    if (state.activeProfile === 'eileen') return;
-    state.activeProfile = 'eileen';
-    Storage.saveState(state);
-    renderApp();
+    showToast(next === 'dark' ? 'Modo noche pastel activado' : 'Modo claro pastel activado');
   });
 
   openTimerBtn.addEventListener('click', () => openModal(timerModal));
@@ -1148,16 +1250,18 @@
     }
   });
 
-  // Optional URL hash support (#eileen / #alejandro)
+  // Optional URL hash support (#eileen / #alejandro / #menu)
   function applyHashProfile() {
     const h = (window.location.hash || '').toLowerCase();
-    if (h === '#eileen') state.activeProfile = 'eileen';
-    else if (h === '#alejandro') state.activeProfile = 'alejandro';
+    if (h === '#eileen') currentView = 'eileen';
+    else if (h === '#alejandro') currentView = 'alejandro';
+    else if (h === '#menu') currentView = 'menu';
   }
   applyHashProfile();
   window.addEventListener('hashchange', () => { applyHashProfile(); renderApp(); });
 
   // Boot!
+  applyTheme(state.theme || 'light');
   renderTimerPresets();
   updateTimerUI();
   renderApp();
