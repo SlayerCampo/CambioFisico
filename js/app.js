@@ -73,6 +73,83 @@
   let resetConfirmTimeout = null;
   let toastTimeout = null;
 
+  // PWA & Offline Video Cache State
+  const ALL_VIDEO_FILES = [
+    'floor-press.mp4',
+    'press-militar.mp4',
+    'dominadas-estrictas.mp4',
+    'remo-con-barra.mp4',
+    'pullover-polea.mp4',
+    'sentadilla-zercher.mp4',
+    'peso-muerto-rumano.mp4',
+    'sentadilla-bulgara.mp4',
+    'hip-thrust-cama.mp4',
+    'flexiones-inclinadas.mp4',
+    'dead-bug.mp4',
+    'bird-dog.mp4',
+    'sentadilla-sumo.mp4',
+    'wall-sit.mp4'
+  ];
+  let deferredInstallPrompt = null;
+  let cachedVideosCount = 0;
+  let isCachingVideos = false;
+  let cachingProgressText = '';
+  const isStandalonePwa =
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+    window.navigator.standalone === true;
+  const isIosDevice = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+  const canUseOfflineCache =
+    typeof caches !== 'undefined' &&
+    (window.location.protocol === 'https:' ||
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1');
+
+  async function refreshCachedVideoCount() {
+    if (!canUseOfflineCache) return;
+    try {
+      const cache = await caches.open('fitcouple-videos-v1');
+      const keys = await cache.keys();
+      const paths = new Set(keys.map((k) => new URL(k.url).pathname));
+      cachedVideosCount = ALL_VIDEO_FILES.filter((f) =>
+        [...paths].some((p) => p.endsWith('/' + f))
+      ).length;
+      if (currentView === 'menu') renderApp();
+    } catch (_) {}
+  }
+
+  async function cacheAllVideosOffline() {
+    if (!canUseOfflineCache || isCachingVideos) return;
+    isCachingVideos = true;
+    cachingProgressText = `Guardando 0 / ${ALL_VIDEO_FILES.length} videos...`;
+    renderApp();
+    try {
+      const cache = await caches.open('fitcouple-videos-v1');
+      let done = 0;
+      for (const file of ALL_VIDEO_FILES) {
+        const url = new URL(`./assets/videos/${file}`, window.location.href).href;
+        const already = await cache.match(url);
+        if (!already) {
+          const res = await fetch(url);
+          if (res.ok) await cache.put(url, res);
+        }
+        done++;
+        cachedVideosCount = done;
+        cachingProgressText = `Guardando ${done} / ${ALL_VIDEO_FILES.length} videos...`;
+        if (currentView === 'menu') {
+          const btn = document.getElementById('cache-videos-btn');
+          if (btn) btn.querySelector('span').textContent = cachingProgressText;
+        }
+      }
+      showToast('¡14 videos guardados para usar sin internet!');
+    } catch (_) {
+      showToast('No se pudieron descargar todos los videos. Revisa tu conexión.');
+    } finally {
+      isCachingVideos = false;
+      cachingProgressText = '';
+      await refreshCachedVideoCount();
+    }
+  }
+
   // Video modal state
   let activeVideo = null;
   let activeVideoSource = 'youtube';
@@ -257,7 +334,61 @@
             <span class="choice-arrow">${icon('chevronRight', 18)}</span>
           </button>
         </section>
+
+        ${renderPwaCard()}
       </div>
+    `;
+  }
+
+  function renderPwaCard() {
+    if (!canUseOfflineCache) return '';
+    const allSaved = cachedVideosCount >= ALL_VIDEO_FILES.length;
+    const statusPill = isStandalonePwa
+      ? '<span class="soft-pill mint">App instalada</span>'
+      : '<span class="soft-pill lav">Modo PWA</span>';
+
+    const installBtnHtml =
+      !isStandalonePwa && deferredInstallPrompt
+        ? `<button type="button" class="pwa-btn is-primary" id="install-pwa-btn">
+            ${icon('smartphone', 16)} <span>Instalar como App en el celular</span>
+          </button>`
+        : '';
+
+    const iosHintHtml =
+      !isStandalonePwa && !deferredInstallPrompt && isIosDevice
+        ? `<div class="pwa-ios-hint">En iPhone: toca Compartir → "Agregar a pantalla de inicio"</div>`
+        : !isStandalonePwa && !deferredInstallPrompt && canUseOfflineCache
+        ? `<div class="pwa-ios-hint">En Android Chrome: menú (⋮) → "Instalar aplicación"</div>`
+        : '';
+
+    const videosBtnHtml = canUseOfflineCache
+      ? `<button type="button" class="pwa-btn ${allSaved ? 'is-done' : ''}" id="cache-videos-btn" ${isCachingVideos ? 'disabled' : ''}>
+          ${icon(allSaved ? 'check' : 'download', 16)}
+          <span>${
+            isCachingVideos
+              ? cachingProgressText
+              : allSaved
+              ? `14 / 14 videos listos sin internet`
+              : `Guardar 14 videos para usar sin conexión (${cachedVideosCount}/14)`
+          }</span>
+        </button>`
+      : '';
+
+    return `
+      <section class="pwa-card" aria-label="Instalación y modo sin conexión">
+        <div class="pwa-head">
+          <span class="pwa-title">${icon('smartphone', 16)} <span>Modo App y Sin Conexión</span></span>
+          ${statusPill}
+        </div>
+        <p class="pwa-desc">
+          Las rutinas, stickers, cronómetro y hábitos ya funcionan sin internet al abrir la página. Si quieres ver también los 14 videos en modo avión, guárdalos una sola vez aquí:
+        </p>
+        <div class="pwa-actions">
+          ${installBtnHtml}
+          ${videosBtnHtml}
+        </div>
+        ${iosHintHtml}
+      </section>
     `;
   }
 
@@ -963,6 +1094,26 @@
       btn.addEventListener('click', () => navigateTo(btn.getAttribute('data-choose-profile')));
     });
 
+    // PWA Install & Offline Video Buttons
+    const installBtn = document.getElementById('install-pwa-btn');
+    if (installBtn) {
+      installBtn.addEventListener('click', async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          showToast('¡Instalando app en tu celular!');
+        }
+        deferredInstallPrompt = null;
+        renderApp();
+      });
+    }
+
+    const cacheVideosBtn = document.getElementById('cache-videos-btn');
+    if (cacheVideosBtn) {
+      cacheVideosBtn.addEventListener('click', () => cacheAllVideosOffline());
+    }
+
     // Alejandro Golden Rules Accordion
     const rulesBtn = document.getElementById('toggle-golden-rules');
     if (rulesBtn) {
@@ -1316,7 +1467,7 @@
     activeVideo = exercise.video;
     // Automatically use local MP4 when opened via file:// (avoids YouTube embed origin restrictions),
     // and YouTube Embed on GitHub Pages (with instant 1-tap Local MP4 fallback!)
-    activeVideoSource = window.location.protocol === 'file:' ? 'local' : 'youtube';
+    activeVideoSource = window.location.protocol === 'file:' || !navigator.onLine ? 'local' : 'youtube';
     document.getElementById('video-modal-title').textContent = exercise.name;
     document.getElementById('video-modal-sub').textContent = `${activeVideo.title} · ${activeVideo.channel}`;
     document.getElementById('video-external-link').href = `https://www.youtube.com/watch?v=${activeVideo.youtubeId}`;
@@ -1583,9 +1734,33 @@
     renderApp();
   });
 
+  // PWA Service Worker & Install Prompt Registration
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (currentView === 'menu') renderApp();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    showToast('¡App instalada! Ya puedes abrirla desde tu pantalla de inicio.');
+    renderApp();
+  });
+
+  window.addEventListener('offline', () => {
+    showToast('Sin conexión: tus rutinas y hábitos siguen funcionando.');
+  });
+
+  if ('serviceWorker' in navigator && canUseOfflineCache) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+    });
+  }
+
   // Boot!
   applyTheme(state.theme || 'light');
   renderTimerPresets();
   updateTimerUI();
   renderApp();
+  refreshCachedVideoCount();
 })();
