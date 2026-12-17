@@ -1908,3 +1908,27 @@ button.ex-rest-pill:active {
   font-weight: 700;
   text-align: center;
 }
+/* Multi-Variant / Multi-Exercise Video Tabs inside Modal */
+.video-variant-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.variant-tab {
+  min-height: 34px;
+  padding: 6px 11px;
+  border-radius: 10px;
+  background: var(--peach-bg);
+  border: 1.5px solid var(--peach-border);
+  color: var(--peach-text);
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+.variant-tab.is-active {
+  background: var(--accent);
+  border-color: var(--accent-strong);
+  color: var(--accent-ink);
+}

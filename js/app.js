@@ -74,22 +74,26 @@
   let toastTimeout = null;
 
   // PWA & Offline Video Cache State
-  const ALL_VIDEO_FILES = [
-    'floor-press.mp4',
-    'press-militar.mp4',
-    'dominadas-estrictas.mp4',
-    'remo-con-barra.mp4',
-    'pullover-polea.mp4',
-    'sentadilla-zercher.mp4',
-    'peso-muerto-rumano.mp4',
-    'sentadilla-bulgara.mp4',
-    'hip-thrust-cama.mp4',
-    'flexiones-inclinadas.mp4',
-    'dead-bug.mp4',
-    'bird-dog.mp4',
-    'sentadilla-sumo.mp4',
-    'wall-sit.mp4'
-  ];
+  function getExerciseVideos(ex) {
+    if (!ex) return [];
+    if (Array.isArray(ex.videos) && ex.videos.length > 0) return ex.videos;
+    if (ex.video) return [ex.video];
+    return [];
+  }
+
+  function collectAllVideoFiles() {
+    const set = new Set();
+    for (const w of [...Object.values(DATA.WORKOUTS), ...Object.values(DATA.EILEEN_DAYS)]) {
+      for (const ex of w.exercises) {
+        for (const v of getExerciseVideos(ex)) {
+          if (v && v.localFile) set.add(v.localFile);
+        }
+      }
+    }
+    return [...set];
+  }
+
+  const ALL_VIDEO_FILES = collectAllVideoFiles();
   let deferredInstallPrompt = null;
   let cachedVideosCount = 0;
   let isCachingVideos = false;
@@ -140,7 +144,7 @@
           if (btn) btn.querySelector('span').textContent = cachingProgressText;
         }
       }
-      showToast('¡14 videos guardados para usar sin internet!');
+      showToast('¡Todos los videos guardados para usar sin internet!');
     } catch (_) {
       showToast('No se pudieron descargar todos los videos. Revisa tu conexión.');
     } finally {
@@ -150,7 +154,9 @@
     }
   }
 
-  // Video modal state
+  // Video modal state (supports single video AND multi-variant/multi-exercise tabs)
+  let activeVideosList = [];
+  let activeVideoIdx = 0;
   let activeVideo = null;
   let activeVideoSource = 'youtube';
 
@@ -368,8 +374,8 @@
             isCachingVideos
               ? cachingProgressText
               : allSaved
-              ? `14 / 14 videos listos sin internet`
-              : `Guardar 14 videos para usar sin conexión (${cachedVideosCount}/14)`
+              ? `${ALL_VIDEO_FILES.length} / ${ALL_VIDEO_FILES.length} videos listos sin internet`
+              : `Guardar videos para usar sin conexión (${cachedVideosCount}/${ALL_VIDEO_FILES.length})`
           }</span>
         </button>`
       : '';
@@ -381,7 +387,7 @@
           ${statusPill}
         </div>
         <p class="pwa-desc">
-          Las rutinas, stickers, cronómetro y hábitos ya funcionan sin internet al abrir la página. Si quieres ver también los 14 videos en modo avión, guárdalos una sola vez aquí:
+          Las rutinas, stickers, cronómetro y hábitos ya funcionan sin internet al abrir la página. Si quieres ver también todos los videos en modo avión, guárdalos una sola vez aquí:
         </p>
         <div class="pwa-actions">
           ${installBtnHtml}
@@ -846,9 +852,14 @@
 
         <div class="ex-actions">
           ${
-            ex.video
+            getExerciseVideos(ex).length > 0
               ? `<button type="button" class="video-btn" data-open-video="${ex.id}">
-                  ${icon('playCircle', 16)} <span>Ver técnica</span>
+                  ${icon('playCircle', 16)} <span>${
+                    ex.videoBtnLabel ||
+                    (getExerciseVideos(ex).length > 1
+                      ? `Ver técnica (${getExerciseVideos(ex).length})`
+                      : 'Ver técnica')
+                  }</span>
                 </button>`
               : ''
           }
@@ -1237,7 +1248,7 @@
     mainEl.querySelectorAll('[data-open-video]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const ex = findExerciseById(btn.getAttribute('data-open-video'));
-        if (ex && ex.video) openVideoModal(ex);
+        if (ex && getExerciseVideos(ex).length > 0) openVideoModal(ex);
       });
     });
 
@@ -1463,14 +1474,50 @@
     }
   }
 
-  function openVideoModal(exercise) {
-    activeVideo = exercise.video;
-    // Automatically use local MP4 when opened via file:// (avoids YouTube embed origin restrictions),
-    // and YouTube Embed on GitHub Pages (with instant 1-tap Local MP4 fallback!)
-    activeVideoSource = window.location.protocol === 'file:' || !navigator.onLine ? 'local' : 'youtube';
-    document.getElementById('video-modal-title').textContent = exercise.name;
+  function renderVideoVariantTabs() {
+    const tabsEl = document.getElementById('video-variant-tabs');
+    if (!tabsEl) return;
+    if (activeVideosList.length <= 1) {
+      tabsEl.style.display = 'none';
+      tabsEl.innerHTML = '';
+      return;
+    }
+    tabsEl.style.display = 'flex';
+    tabsEl.innerHTML = activeVideosList
+      .map(
+        (v, idx) => `
+        <button type="button" class="variant-tab ${idx === activeVideoIdx ? 'is-active' : ''}" data-variant-idx="${idx}">
+          ${escapeHtml(v.label || `Opción ${idx + 1}`)}
+        </button>
+      `
+      )
+      .join('');
+    tabsEl.querySelectorAll('[data-variant-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeVideoIdx = Number(btn.getAttribute('data-variant-idx'));
+        activeVideo = activeVideosList[activeVideoIdx];
+        updateVideoModalMeta();
+        renderVideoVariantTabs();
+        renderVideoPlayer();
+      });
+    });
+  }
+
+  function updateVideoModalMeta() {
+    if (!activeVideo) return;
     document.getElementById('video-modal-sub').textContent = `${activeVideo.title} · ${activeVideo.channel}`;
     document.getElementById('video-external-link').href = `https://www.youtube.com/watch?v=${activeVideo.youtubeId}`;
+  }
+
+  function openVideoModal(exercise) {
+    activeVideosList = getExerciseVideos(exercise);
+    activeVideoIdx = 0;
+    activeVideo = activeVideosList[0];
+    if (!activeVideo) return;
+    activeVideoSource = window.location.protocol === 'file:' || !navigator.onLine ? 'local' : 'youtube';
+    document.getElementById('video-modal-title').textContent = exercise.name;
+    updateVideoModalMeta();
+    renderVideoVariantTabs();
     renderVideoPlayer();
     openModal(videoModal);
   }
@@ -1524,6 +1571,8 @@
   function closeVideoModal() {
     document.getElementById('video-player-container').innerHTML = '';
     activeVideo = null;
+    activeVideosList = [];
+    activeVideoIdx = 0;
     closeModal(videoModal);
   }
 

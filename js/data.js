@@ -421,6 +421,7 @@
         },
         {
           id: 'ei-mon-3',
+          video: {"youtubeId":"S0oUDi076k8","title":"Puente de Glúteo a 1 pierna","channel":"Victor Pody","localFile":"puente-gluteo-una-pierna.mp4"},
           name: 'Puente de glúteo a una pierna (en el suelo)',
           sets: '3 × 10–12 reps por pierna',
           restLabel: 'Descanso: 60s',
@@ -430,6 +431,7 @@
         },
         {
           id: 'ei-mon-4',
+          video: {"youtubeId":"Crj27awElqw","title":"Abducción lateral de cadera","channel":"Scottish Rite Español","localFile":"abduccion-cadera-lado.mp4"},
           name: 'Abducción de cadera acostada de lado',
           sets: '3 × 15–20 reps por lado',
           restLabel: 'Descanso: 60s',
@@ -439,6 +441,7 @@
         },
         {
           id: 'ei-mon-5',
+          video: {"youtubeId":"iZShHQDfEyo","title":"Puente de glúteo isométrico","channel":"Hospital Costa del Sol","localFile":"puente-gluteo-isometrico.mp4"},
           name: 'Isométrico de Glúteo (Puente mantenido arriba)',
           sets: '3 × 40–60 seg',
           restLabel: 'Descanso: 60s',
@@ -455,6 +458,7 @@
         },
         {
           id: 'ei-mon-6',
+          video: {"youtubeId":"gybGhUGETUk","title":"Marcha en el sitio bajo impacto","channel":"Joanna Soh","localFile":"caminata-en-el-sitio.mp4"},
           name: 'Cierre opcional (15 min)',
           sets: '15 min bajo impacto',
           restLabel: 'Ritmo suave',
@@ -495,6 +499,7 @@
         },
         {
           id: 'ei-tue-2',
+          video: {"youtubeId":"6sP06AxKAzU","title":"Remo a un brazo con apoyo","channel":"Priscilla_bc","localFile":"remo-un-brazo-mochila.mp4"},
           name: 'Remo a un brazo con mochila o botellón',
           sets: '4 × 12–15 reps por brazo',
           restLabel: 'Descanso: 60–75s',
@@ -504,6 +509,7 @@
         },
         {
           id: 'ei-tue-3',
+          video: {"youtubeId":"rv8aEOWls5E","title":"Press de hombros sentada","channel":"Priscilla_bc","localFile":"press-hombros-sentada.mp4"},
           name: 'Press de hombros sentada con botellas de agua',
           sets: '3 × 12–15 reps',
           restLabel: 'Descanso: 60s',
@@ -513,6 +519,7 @@
         },
         {
           id: 'ei-tue-4',
+          video: {"youtubeId":"hgLpdwMtEEs","title":"Elevaciones laterales en 1 minuto","channel":"Jesús López Trainer","localFile":"elevaciones-laterales.mp4"},
           name: 'Elevaciones laterales con botellas (500 ml a 1 L)',
           sets: '3 × 15 reps',
           restLabel: 'Descanso: 60s',
@@ -522,6 +529,7 @@
         },
         {
           id: 'ei-tue-5',
+          video: {"youtubeId":"bR9d6yRH3iA","title":"Cómo hacer fondos de tríceps en silla","channel":"DrVíctorLópez","localFile":"fondos-triceps-silla.mp4"},
           name: 'Fondos de tríceps en silla (rodillas dobladas)',
           sets: '3 × 10–12 reps',
           restLabel: 'Descanso: 60s',
@@ -531,6 +539,7 @@
         },
         {
           id: 'ei-tue-6',
+          video: {"youtubeId":"FWaMfMSJy3I","title":"Ejercicio Superman isométrico","channel":"Strong Runner","localFile":"superman-isometrico.mp4"},
           name: 'Isométrico de espalda baja (Superman mantenido)',
           sets: '3 × 25–35 seg',
           restLabel: 'Descanso: 60s',
@@ -547,6 +556,8 @@
         },
         {
           id: 'ei-tue-7',
+          videoBtnLabel: "Ver los 4 ejercicios",
+          videos: [{"label":"1. Sentadilla + paso","youtubeId":"uIFy7qiJa8k","title":"Sentadilla lateral bajo impacto","channel":"Karen Zárate","localFile":"hiit-sentadilla-paso-lateral.mp4"},{"label":"2. Escaladores silla","youtubeId":"mp-bnDYy4Iw","title":"Escaladores inclinados en silla/cama","channel":"Silvia Velez PT","localFile":"escaladores-silla.mp4"},{"label":"3. Golpes jab-cross","youtubeId":"CoaUXNA0TNE","title":"Golpes al aire (Jab-Cross)","channel":"Morales Box","localFile":"boxeo-al-aire.mp4"},{"label":"4. Marcha rodillas","youtubeId":"iBpgkuFuENY","title":"Elevación de rodillas sin salto","channel":"Proet Ejercicio","localFile":"marcha-rodillas-altas.mp4"}],
           name: 'Bloque Final – HIIT Bajo Impacto (12 min)',
           sets: '3 rondas · 30s trabajo / 30s descanso · 2 min entre rondas',
           restLabel: '2 min entre rondas',
@@ -581,6 +592,8 @@
       exercises: [
         {
           id: 'ei-wed-1',
+          videoBtnLabel: "Ver los 5 ejercicios",
+          videos: [{"label":"1. Step Jacks","youtubeId":"qhy7VjMqsck","title":"Step Jacks sin salto (bajo impacto)","channel":"Cosamin","localFile":"step-jacks.mp4"},{"label":"2. Sentadilla silla","youtubeId":"-wiOP2GC1W0","title":"Cómo hacer sentadilla en silla","channel":"Entrenador de Hábitos","localFile":"sentadilla-silla.mp4"},{"label":"3. Escaladores silla","youtubeId":"mp-bnDYy4Iw","title":"Escaladores inclinados en silla/cama","channel":"Silvia Velez PT","localFile":"escaladores-silla.mp4"},{"label":"4. Patada glúteo","youtubeId":"kafncKkWsvc","title":"Patada trasera de glúteo de pie","channel":"Elite Workout Guide","localFile":"patada-gluteo-pie.mp4"},{"label":"5. Boxeo al aire","youtubeId":"CoaUXNA0TNE","title":"Golpes al aire (Jab-Cross)","channel":"Morales Box","localFile":"boxeo-al-aire.mp4"}],
           name: 'Bloque 1 – Circuito HIIT Bajo Impacto (20–24 min)',
           sets: '4 rondas · 35s trabajo / 25s descanso · 2 min entre rondas',
           restLabel: 'Luego descansa 3–4 min',
@@ -615,6 +628,8 @@
         },
         {
           id: 'ei-wed-3',
+          videoBtnLabel: "Ver técnica (2 variantes)",
+          videos: [{"label":"En el suelo","youtubeId":"hAqEhJb9oDs","title":"Plancha abdominal técnica correcta","channel":"Coach Bruno Reyes","localFile":"plancha-frontal.mp4"},{"label":"Inclinada (en cama)","youtubeId":"QuLekEa1lIs","title":"Plancha inclinada con manos elevadas","channel":"Wellen","localFile":"plancha-inclinada.mp4"}],
           name: 'Plancha frontal [Isométrico]',
           sets: '3 × 30–45 seg',
           restLabel: 'Descanso: 60s',
@@ -631,6 +646,7 @@
         },
         {
           id: 'ei-wed-4',
+          video: {"youtubeId":"NA5Ms11e6-M","title":"Plancha lateral con apoyo de rodillas","channel":"Madrid Deporte","localFile":"plancha-lateral-rodillas.mp4"},
           name: 'Plancha lateral con rodillas dobladas [Isométrico]',
           sets: '3 × 20–30 seg por lado',
           restLabel: 'Descanso: 60s',
@@ -677,6 +693,8 @@
       exercises: [
         {
           id: 'ei-thu-1',
+          videoBtnLabel: "Ver técnica (2 variantes)",
+          videos: [{"label":"Sentadilla a silla","youtubeId":"-wiOP2GC1W0","title":"Cómo hacer sentadilla en silla","channel":"Entrenador de Hábitos","localFile":"sentadilla-silla.mp4"},{"label":"Libre con mochila","youtubeId":"s73cLvYOr0Y","title":"Sentadilla frontal con mochila abrazada","channel":"Mar Itzazo Fitness","localFile":"sentadilla-libre-mochila.mp4"}],
           name: 'Sentadilla a silla (o libre con mochila pegada al pecho)',
           sets: '4 × 12–15 reps',
           restLabel: 'Descanso: 90s',
@@ -701,6 +719,7 @@
         },
         {
           id: 'ei-thu-3',
+          video: {"youtubeId":"Xcfs_3DMKlc","title":"Cómo hacer zancadas correctamente","channel":"Bestcycling","localFile":"zancadas-estaticas.mp4"},
           name: 'Zancadas estáticas (asistidas en pared o silla)',
           sets: '3 × 10–12 reps por pierna',
           restLabel: 'Descanso: 75s',
@@ -710,6 +729,7 @@
         },
         {
           id: 'ei-thu-4',
+          video: {"youtubeId":"aAniiWqBuOY","title":"Elevación de talones de pie","channel":"Dr. Oscar Ares","localFile":"elevacion-talones-pie.mp4"},
           name: 'Elevación de talones de pie (Pantorrillas)',
           sets: '4 × 15–20 reps',
           restLabel: 'Descanso: 45–60s',
@@ -741,6 +761,7 @@
         },
         {
           id: 'ei-thu-6',
+          video: {"youtubeId":"gybGhUGETUk","title":"Marcha en el sitio bajo impacto","channel":"Joanna Soh","localFile":"caminata-en-el-sitio.mp4"},
           name: 'Cierre opcional (15 min)',
           sets: '15 min marcha activa',
           restLabel: 'Ritmo suave',
@@ -781,6 +802,7 @@
         },
         {
           id: 'ei-fri-2',
+          video: {"youtubeId":"h1WBkphGkN0","title":"Remo a dos manos con mochila","channel":"Entep Box","localFile":"remo-dos-manos-mochila.mp4"},
           name: 'Remo con mochila a dos manos',
           sets: '4 × 12–15 reps',
           restLabel: 'Descanso: 75s',
@@ -790,6 +812,7 @@
         },
         {
           id: 'ei-fri-3',
+          video: {"youtubeId":"Fgm1Kd86Wl8","title":"Curl de bíceps con botellas/mochila","channel":"Proet Ejercicio","localFile":"curl-biceps-casa.mp4"},
           name: 'Curl de bíceps con mochila o botellones',
           sets: '3 × 12–15 reps',
           restLabel: 'Descanso: 60s',
@@ -799,6 +822,7 @@
         },
         {
           id: 'ei-fri-4',
+          video: {"youtubeId":"KPHhkR6eWM8","title":"Copa de tríceps sobre la cabeza","channel":"DrVíctorLópez","localFile":"copa-triceps-cabeza.mp4"},
           name: 'Copa de tríceps sobre la cabeza (botella grande o mochila ligera)',
           sets: '3 × 12–15 reps',
           restLabel: 'Descanso: 60s',
@@ -808,6 +832,8 @@
         },
         {
           id: 'ei-fri-5',
+          videoBtnLabel: "Ver los 2 ejercicios",
+          videos: [{"label":"1. Plancha frontal","youtubeId":"hAqEhJb9oDs","title":"Plancha abdominal técnica correcta","channel":"Coach Bruno Reyes","localFile":"plancha-frontal.mp4"},{"label":"2. Dead Bug","youtubeId":"BLuJ1J8A6mM","title":"Dead bug paso a paso: abdomen firme","channel":"Vitar Club","localFile":"dead-bug.mp4"}],
           name: 'Superserie rápida de Core (2 vueltas)',
           sets: 'Plancha 30–40 seg + Dead Bug 10/lado',
           restLabel: 'Descanso: 60s entre vueltas',
@@ -824,6 +850,8 @@
         },
         {
           id: 'ei-fri-6',
+          videoBtnLabel: "Ver los 4 ejercicios",
+          videos: [{"label":"1. Sentadilla + paso","youtubeId":"uIFy7qiJa8k","title":"Sentadilla lateral bajo impacto","channel":"Karen Zárate","localFile":"hiit-sentadilla-paso-lateral.mp4"},{"label":"2. Escaladores silla","youtubeId":"mp-bnDYy4Iw","title":"Escaladores inclinados en silla/cama","channel":"Silvia Velez PT","localFile":"escaladores-silla.mp4"},{"label":"3. Golpes jab-cross","youtubeId":"CoaUXNA0TNE","title":"Golpes al aire (Jab-Cross)","channel":"Morales Box","localFile":"boxeo-al-aire.mp4"},{"label":"4. Marcha rodillas","youtubeId":"iBpgkuFuENY","title":"Elevación de rodillas sin salto","channel":"Proet Ejercicio","localFile":"marcha-rodillas-altas.mp4"}],
           name: 'Remate HIIT Bajo Impacto (12–15 min)',
           sets: '3 rondas · 35s trabajo / 25s descanso · 2 min entre rondas',
           restLabel: '2 min entre rondas',
