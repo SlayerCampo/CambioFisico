@@ -169,6 +169,63 @@
   }
 
   window.FitCouple = window.FitCouple || {};
+
+  // ========================================================================
+  // Eileen Independent Storage (strictly isolated with eileen_ prefix)
+  // ========================================================================
+  const EILEEN_STATE_KEY = 'eileen_routine_state_v1';
+  const EILEEN_BACKPACK_KEY = 'eileen_backpack_weight_v1';
+
+  function createDefaultEileenState() {
+    return {
+      guideOpen: false,
+      completedDays: {},
+      dailyLogs: {},
+      exerciseNotes: {}
+    };
+  }
+
+  function loadEileenState() {
+    try {
+      const raw = localStorage.getItem(EILEEN_STATE_KEY);
+      const backpackNote = localStorage.getItem(EILEEN_BACKPACK_KEY) || '';
+      if (!raw) return { ...createDefaultEileenState(), backpackNote };
+      const parsed = JSON.parse(raw);
+      return {
+        ...createDefaultEileenState(),
+        ...parsed,
+        completedDays: parsed.completedDays || {},
+        dailyLogs: parsed.dailyLogs || {},
+        exerciseNotes: parsed.exerciseNotes || {},
+        backpackNote: typeof parsed.backpackNote === 'string' && !backpackNote ? parsed.backpackNote : backpackNote
+      };
+    } catch (_) {
+      return { ...createDefaultEileenState(), backpackNote: '' };
+    }
+  }
+
+  function saveEileenState(eileenState) {
+    try {
+      const { backpackNote, ...rest } = eileenState;
+      localStorage.setItem(EILEEN_STATE_KEY, JSON.stringify(rest));
+      localStorage.setItem(EILEEN_BACKPACK_KEY, backpackNote || '');
+    } catch (_) {}
+  }
+
+  function ensureEileenDayLog(eileenState, dateKey) {
+    if (!eileenState.dailyLogs[dateKey]) {
+      eileenState.dailyLogs[dateKey] = {
+        checked: {},
+        waterMl: 0,
+        sleep: {}
+      };
+    }
+    const log = eileenState.dailyLogs[dateKey];
+    log.checked = log.checked || {};
+    log.sleep = log.sleep || {};
+    if (typeof log.waterMl !== 'number') log.waterMl = 0;
+    return log;
+  }
   window.FitCouple.Storage = {
     formatLocalDate,
     getTodayKey,
@@ -181,6 +238,9 @@
     setActiveWeek,
     getCurrentWeekDates,
     getNeckCountThisWeek,
-    getStreakInfo
+    getStreakInfo,
+    loadEileenState,
+    saveEileenState,
+    ensureEileenDayLog
   };
 })();

@@ -1,12 +1,12 @@
-# Descarga opcional de clips ligeros (.mp4 <= 480p) con yt-dlp como respaldo local
+# Descarga todos los clips ligeros (.mp4 360p/480p con audio incluido) usando yt-dlp
 # Uso: .\scripts\download-videos.ps1
-# Requisitos: yt-dlp (winget install yt-dlp.yt-dlp) y opcionalmente ffmpeg
 
 $ErrorActionPreference = "Stop"
 $OutDir = Join-Path $PSScriptRoot "..\assets\videos"
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 $Videos = @(
+  # Alejandro
   @{ Id = "IDJ-wKQnYlU"; File = "floor-press.mp4" },
   @{ Id = "xM2FGQuhZAY"; File = "press-militar.mp4" },
   @{ Id = "ZZbQ8x9BW4U"; File = "dominadas-estrictas.mp4" },
@@ -14,7 +14,14 @@ $Videos = @(
   @{ Id = "E7CiaycXvXU"; File = "pullover-polea.mp4" },
   @{ Id = "q0gg8u2jwFQ"; File = "sentadilla-zercher.mp4" },
   @{ Id = "8qNrTuZ0rXM"; File = "peso-muerto-rumano.mp4" },
-  @{ Id = "-3d_wieNNHA"; File = "sentadilla-bulgara.mp4" }
+  @{ Id = "-3d_wieNNHA"; File = "sentadilla-bulgara.mp4" },
+  # Eileen (peso-muerto-rumano.mp4 se comparte)
+  @{ Id = "fECm0V7ePFk"; File = "hip-thrust-cama.mp4" },
+  @{ Id = "uCTbmCjiF7Y"; File = "flexiones-inclinadas.mp4" },
+  @{ Id = "BLuJ1J8A6mM"; File = "dead-bug.mp4" },
+  @{ Id = "xNictseidIE"; File = "bird-dog.mp4" },
+  @{ Id = "PFh39yoRSes"; File = "sentadilla-sumo.mp4" },
+  @{ Id = "LOOHr7p-_XQ"; File = "wall-sit.mp4" }
 )
 
 foreach ($v in $Videos) {
@@ -25,11 +32,10 @@ foreach ($v in $Videos) {
   }
   Write-Host "[DESCARGANDO] $($v.File) ..." -ForegroundColor Magenta
   yt-dlp `
-    -f "bv*[height<=480][ext=mp4]+ba[ext=m4a]/b[height<=480][ext=mp4]/b[ext=mp4]" `
-    --merge-output-format mp4 `
+    --js-runtimes node `
+    -f "18/b[height<=480][ext=mp4]/b[ext=mp4]/b" `
     --no-playlist `
     -o $target `
     "https://www.youtube.com/watch?v=$($v.Id)"
 }
-
-Write-Host "Listo. Revisa el peso de assets/videos antes de hacer push a GitHub (limite 100 MB por archivo)." -ForegroundColor Green
+Write-Host "Listo." -ForegroundColor Green

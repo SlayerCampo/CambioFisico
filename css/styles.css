@@ -1655,3 +1655,171 @@ button { cursor: pointer; border: none; background: none; }
   .ex-actions, .ex-log-row { padding-left: 0; }
   .choice-sticker { width: 62px; height: 62px; border-radius: 16px; }
 }
+/* ==========================================================================
+   Eileen Additions: Rest Chips, Fixed Day Strip, Backpack Note, HIIT Display
+   ========================================================================== */
+
+.ex-badges-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 7px;
+}
+
+.ex-badges-row .ex-sets-pill {
+  margin-bottom: 0;
+}
+
+.ex-rest-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 9px;
+  background: var(--lav-bg);
+  border: 1px solid var(--lav-border);
+  color: var(--lav-text);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+button.ex-rest-pill:active {
+  transform: translateY(1px);
+}
+
+.eileen-day-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.eileen-day-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 9px 4px;
+  min-height: 58px;
+  border-radius: 13px;
+  background: var(--bg-soft);
+  border: 1.5px solid transparent;
+}
+
+.eileen-day-btn .d-short { font-size: 0.76rem; font-weight: 800; color: var(--text-primary); }
+.eileen-day-btn .d-type { font-size: 0.62rem; font-weight: 700; color: var(--text-muted); text-align: center; line-height: 1.1; }
+.eileen-day-btn.is-today { border-color: var(--peach-border); background: var(--peach-bg); }
+.eileen-day-btn.is-today::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.eileen-day-btn.is-selected {
+  background: var(--accent);
+  border-color: var(--accent-strong);
+}
+.eileen-day-btn.is-selected .d-short,
+.eileen-day-btn.is-selected .d-type { color: var(--accent-ink); }
+.eileen-day-btn .d-done-mark { display: none; position: absolute; bottom: 3px; right: 3px; color: var(--mint-text); }
+.eileen-day-btn.is-done .d-done-mark { display: inline-flex; }
+.eileen-day-btn.is-selected.is-done .d-done-mark { color: var(--accent-ink); }
+
+.weekend-pill-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.backpack-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-input);
+  border: 1.5px solid var(--border-strong);
+  color: var(--text-primary);
+  font-size: 0.85rem;
+  outline: none;
+}
+
+.backpack-input:focus {
+  border-color: var(--accent);
+}
+
+.cheer-mini-card {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  border: 1.5px solid var(--border-strong);
+}
+
+.cheer-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 7px 14px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.8rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.timer-hiit-exercise {
+  margin-top: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  border: 1.5px solid var(--border);
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  line-height: 1.35;
+}
+
+.timer-hiit-next {
+  margin-top: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.timer-preset-group-label {
+  width: 100%;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin: 2px 0 -2px;
+}
+
+.water-goal-marker-eileen {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 83.33%; /* 2.5L of 3.0L */
+  width: 2px;
+  background: var(--sky-text);
+  opacity: 0.5;
+}

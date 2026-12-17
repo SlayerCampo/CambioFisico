@@ -1,21 +1,73 @@
 (function () {
   const { icon, DATA, Storage, Timer, Confetti } = window.FitCouple;
 
-  const TIMER_PRESETS = [
-    { id: 'rest-60', label: '60s', mode: 'countdown', workSec: 60, restSec: 0, rounds: 1 },
-    { id: 'rest-90', label: '90s', mode: 'countdown', workSec: 90, restSec: 0, rounds: 1 },
-    { id: 'rest-120', label: '2:00', mode: 'countdown', workSec: 120, restSec: 0, rounds: 1 },
-    { id: 'saco', label: 'Saco 6×3m', mode: 'rounds', workSec: 180, restSec: 60, rounds: 6 },
-    { id: 'cuerda', label: 'Cuerda 6×2m', mode: 'rounds', workSec: 120, restSec: 60, rounds: 6 }
+  const ALEJANDRO_TIMER_PRESETS = [
+    { id: 'ale-60', group: 'Descanso / Isométrico', label: '60s', mode: 'countdown', workSec: 60, restSec: 0, rounds: 1 },
+    { id: 'ale-90', group: 'Descanso / Isométrico', label: '90s', mode: 'countdown', workSec: 90, restSec: 0, rounds: 1 },
+    { id: 'ale-120', group: 'Descanso / Isométrico', label: '2:00', mode: 'countdown', workSec: 120, restSec: 0, rounds: 1 },
+    { id: 'ale-saco', group: 'Rounds', label: 'Saco 6×3m', mode: 'rounds', workSec: 180, restSec: 60, rounds: 6 },
+    { id: 'ale-cuerda', group: 'Rounds', label: 'Cuerda 6×2m', mode: 'rounds', workSec: 120, restSec: 60, rounds: 6 }
   ];
 
+  const EILEEN_TIMER_PRESETS = [
+    { id: 'ei-30', group: 'Descanso / Isométrico', label: '30s', mode: 'countdown', workSec: 30, restSec: 0, rounds: 1 },
+    { id: 'ei-45', group: 'Descanso / Isométrico', label: '45s', mode: 'countdown', workSec: 45, restSec: 0, rounds: 1 },
+    { id: 'ei-60', group: 'Descanso / Isométrico', label: '60s', mode: 'countdown', workSec: 60, restSec: 0, rounds: 1 },
+    { id: 'ei-75', group: 'Descanso / Isométrico', label: '75s', mode: 'countdown', workSec: 75, restSec: 0, rounds: 1 },
+    { id: 'ei-90', group: 'Descanso / Isométrico', label: '90s', mode: 'countdown', workSec: 90, restSec: 0, rounds: 1 },
+    { id: 'ei-120', group: 'Descanso / Isométrico', label: '2 min', mode: 'countdown', workSec: 120, restSec: 0, rounds: 1 },
+    { id: 'ei-180', group: 'Descanso / Isométrico', label: '3 min', mode: 'countdown', workSec: 180, restSec: 0, rounds: 1 },
+    {
+      id: 'ei-hiit-tue',
+      group: 'Modo HIIT Bajo Impacto',
+      label: 'HIIT Mar (3×30/30)',
+      mode: 'hiit',
+      workSec: 30,
+      restSec: 30,
+      roundRestSec: 120,
+      rounds: 3,
+      exercises: DATA.EILEEN_HIIT_TUE_EXERCISES
+    },
+    {
+      id: 'ei-hiit-wed',
+      group: 'Modo HIIT Bajo Impacto',
+      label: 'HIIT Mié (4×35/25)',
+      mode: 'hiit',
+      workSec: 35,
+      restSec: 25,
+      roundRestSec: 120,
+      rounds: 4,
+      exercises: DATA.EILEEN_HIIT_WED_EXERCISES
+    },
+    {
+      id: 'ei-hiit-fri',
+      group: 'Modo HIIT Bajo Impacto',
+      label: 'HIIT Vie (3×35/25)',
+      mode: 'hiit',
+      workSec: 35,
+      restSec: 25,
+      roundRestSec: 120,
+      rounds: 3,
+      exercises: DATA.EILEEN_HIIT_TUE_EXERCISES
+    }
+  ];
+
+  // Independent states (Alejandro vs Eileen)
   const state = Storage.loadState();
+  const eileenState = Storage.loadEileenState();
   const todayKey = Storage.getTodayKey();
   const todayDow = new Date().getDay(); // 0=Sun, 1=Mon..6=Sat
 
+  let currentView = 'menu'; // 'menu' | 'alejandro' | 'eileen'
+
+  // Alejandro selection state
   let selectedWeek = Storage.getActiveWeek(state);
   let selectedDow = todayDow;
-  let manualWorkoutOverride = null; // null | 'push' | 'pull' | 'legs'
+  let manualWorkoutOverride = null;
+
+  // Eileen selection state (fixed Mon-Fri, or null for Sat/Sun rest)
+  let eileenSelectedDow = todayDow; // 1..5 or 0/6
+
   let openNoteExerciseIds = new Set();
   let resetConfirmPending = false;
   let resetConfirmTimeout = null;
@@ -23,11 +75,9 @@
 
   // Video modal state
   let activeVideo = null;
-  let activeVideoSource = 'youtube'; // 'youtube' | 'local'
+  let activeVideoSource = 'youtube';
 
-  let currentView = 'menu'; // 'menu' | 'alejandro' | 'eileen'
-
-  // DOM references (must be initialized before WorkoutTimer emits initial snapshot)
+  // DOM references (initialized before WorkoutTimer emits)
   const mainEl = document.getElementById('app-main');
   const topLeftEl = document.getElementById('top-left');
   const streakPillEl = document.getElementById('streak-pill');
@@ -37,12 +87,10 @@
   const metaThemeColor = document.getElementById('meta-theme-color');
   const toastEl = document.getElementById('app-toast');
 
-  // Modals
   const videoModal = document.getElementById('video-modal');
   const celebrationModal = document.getElementById('celebration-modal');
   const timerModal = document.getElementById('timer-modal');
 
-  // Timer instance
   let timerState = null;
   const workoutTimer = new Timer.WorkoutTimer((snapshot) => {
     timerState = snapshot;
@@ -58,18 +106,12 @@
     }, 2400);
   }
 
-  function getActiveWorkoutId() {
-    if (manualWorkoutOverride) return manualWorkoutOverride;
-    if (selectedDow === 0 || selectedDow === 6) return null;
-    return DATA.PPL_ROTATION[selectedWeek][selectedDow] || null;
-  }
-
-  function isViewingTodayDefault() {
-    return (
-      selectedWeek === Storage.getActiveWeek(state) &&
-      selectedDow === todayDow &&
-      manualWorkoutOverride === null
-    );
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
 
   function getDayMeta(dow) {
@@ -83,12 +125,25 @@
     return 'Desc';
   }
 
-  function escapeHtml(str) {
-    return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+  function getAleWorkoutId() {
+    if (manualWorkoutOverride) return manualWorkoutOverride;
+    if (selectedDow === 0 || selectedDow === 6) return null;
+    return DATA.PPL_ROTATION[selectedWeek][selectedDow] || null;
+  }
+
+  function isAleViewingToday() {
+    return (
+      selectedWeek === Storage.getActiveWeek(state) &&
+      selectedDow === todayDow &&
+      manualWorkoutOverride === null
+    );
+  }
+
+  function getEileenWorkout() {
+    if (eileenSelectedDow >= 1 && eileenSelectedDow <= 5) {
+      return DATA.EILEEN_DAYS[eileenSelectedDow] || null;
+    }
+    return null;
   }
 
   function applyTheme(theme) {
@@ -107,19 +162,23 @@
 
   function navigateTo(view) {
     currentView = view;
+    resetConfirmPending = false;
     window.scrollTo(0, 0);
+    renderTimerPresets();
     renderApp();
   }
 
   function updateHeader() {
-    const { streak } = Storage.getStreakInfo(state);
-    streakCountEl.textContent = `${streak} ${streak === 1 ? 'día' : 'días'}`;
-
     const isMenu = currentView === 'menu';
     const isAle = currentView === 'alejandro';
+    const isEileen = currentView === 'eileen';
 
-    streakPillEl.style.display = isAle ? 'inline-flex' : 'none';
-    openTimerBtn.style.display = isAle ? 'inline-grid' : 'none';
+    const activeState = isEileen ? eileenState : state;
+    const { streak } = Storage.getStreakInfo(activeState);
+    streakCountEl.textContent = `${streak} ${streak === 1 ? 'día' : 'días'}`;
+
+    streakPillEl.style.display = isMenu ? 'none' : 'inline-flex';
+    openTimerBtn.style.display = isMenu ? 'none' : 'inline-grid';
 
     if (isMenu) {
       topLeftEl.innerHTML = `<span class="top-brand-mini">Alejandro <span class="amp">&amp;</span> Eileen</span>`;
@@ -137,11 +196,15 @@
   }
 
   function renderMenuView() {
-    const { streak } = Storage.getStreakInfo(state);
+    const aleStreak = Storage.getStreakInfo(state).streak;
+    const eiStreak = Storage.getStreakInfo(eileenState).streak;
+
     const activeWeek = Storage.getActiveWeek(state);
-    const todayWId = todayDow === 0 || todayDow === 6 ? null : DATA.PPL_ROTATION[activeWeek][todayDow];
-    const todaySummary = todayWId ? `Hoy: ${DATA.WORKOUTS[todayWId].title}` : 'Hoy: Día de descanso';
-    const cheeredToday = state.eileenCheers.lastDate === todayKey;
+    const aleTodayId = todayDow === 0 || todayDow === 6 ? null : DATA.PPL_ROTATION[activeWeek][todayDow];
+    const aleTodayText = aleTodayId ? `Hoy: ${DATA.WORKOUTS[aleTodayId].title}` : 'Hoy: Descanso';
+
+    const eiTodayWorkout = todayDow >= 1 && todayDow <= 5 ? DATA.EILEEN_DAYS[todayDow] : null;
+    const eiTodayText = eiTodayWorkout ? `Hoy: ${eiTodayWorkout.title}` : 'Hoy: Descanso Activo';
 
     return `
       <div class="home-menu">
@@ -154,7 +217,7 @@
             <span>Home Gym · En Pareja</span>
           </div>
           <h1 class="home-title">Alejandro <span class="amp">&amp;</span> Eileen</h1>
-          <p class="home-sub">Elige tu perfil para abrir tu rutina y hábitos de hoy.</p>
+          <p class="home-sub">Elige tu perfil para abrir tu rutina, cronómetro y hábitos de hoy.</p>
         </section>
 
         <section class="menu-options" aria-label="Seleccionar perfil">
@@ -167,10 +230,10 @@
                 <img src="./assets/stickers/badge-pull.png" alt="" decoding="async" />
                 <h2 class="choice-name">Alejandro</h2>
               </div>
-              <p class="choice-meta">Ciclo PPL · Semana ${activeWeek} · Videos y hábitos</p>
+              <p class="choice-meta">Ciclo PPL Rotativo · Semana ${activeWeek} · Saco y Cuerda</p>
               <div class="choice-pills">
-                <span class="soft-pill peach">${todaySummary}</span>
-                <span class="soft-pill mint tabular">${streak} ${streak === 1 ? 'día' : 'días'} racha</span>
+                <span class="soft-pill peach">${aleTodayText}</span>
+                <span class="soft-pill mint tabular">${aleStreak} ${aleStreak === 1 ? 'día' : 'días'} racha</span>
               </div>
             </div>
             <span class="choice-arrow">${icon('chevronRight', 18)}</span>
@@ -185,10 +248,10 @@
                 <img src="./assets/stickers/badge-heart.png" alt="" decoding="async" />
                 <h2 class="choice-name">Eileen</h2>
               </div>
-              <p class="choice-meta">Rutina personalizada en preparación con amor</p>
+              <p class="choice-meta">Rutina fija Lun–Vie · Fuerza, HIIT Bajo Impacto y Core</p>
               <div class="choice-pills">
-                <span class="soft-pill rose">Próximamente</span>
-                ${cheeredToday ? '<span class="soft-pill lav">Ánimo enviado hoy</span>' : '<span class="soft-pill lav">Mandar ánimo</span>'}
+                <span class="soft-pill rose">${eiTodayText}</span>
+                <span class="soft-pill mint tabular">${eiStreak} ${eiStreak === 1 ? 'día' : 'días'} racha</span>
               </div>
             </div>
             <span class="choice-arrow">${icon('chevronRight', 18)}</span>
@@ -210,15 +273,18 @@
     bindDynamicEvents();
   }
 
+  // ==========================================================================
+  // ALEJANDRO VIEW
+  // ==========================================================================
+
   function renderAlejandroView() {
     const dayLog = Storage.ensureDayLog(state, todayKey);
-    const activeWorkoutId = getActiveWorkoutId();
+    const activeWorkoutId = getAleWorkoutId();
     const workout = activeWorkoutId ? DATA.WORKOUTS[activeWorkoutId] : null;
     const isTodayCompleted = Boolean(state.completedDays[todayKey]);
     const { streak, totalWorkouts } = Storage.getStreakInfo(state);
     const weekDates = Storage.getCurrentWeekDates();
 
-    // Calculate progress for current workout
     let progressHtml = '';
     if (workout) {
       const total = workout.exercises.length;
@@ -226,7 +292,7 @@
       const pct = total > 0 ? Math.round((done / total) * 100) : 0;
       const isComplete = done === total && total > 0;
       progressHtml = `
-        <div class="progress-sticky ${isComplete ? 'is-complete' : ''}" id="progress-bar-card">
+        <div class="progress-sticky ${isComplete ? 'is-complete' : ''}">
           <div class="progress-meta">
             <span class="progress-label">
               ${icon(isComplete ? 'trophy' : 'zap', 15)}
@@ -241,18 +307,16 @@
       `;
     }
 
-    // Sweet banner if Eileen sent cheer today
     const cheerHtml =
       state.eileenCheers.lastDate === todayKey
         ? `
         <div class="cheer-banner">
-          <img src="./assets/stickers/badge-heart.png" alt="" loading="lazy" />
+          <img src="./assets/stickers/badge-heart.png" alt="" decoding="async" />
           <span><strong>Eileen te mandó ánimo hoy.</strong> Con toda en el entreno, amor.</span>
         </div>
       `
         : '';
 
-    // Golden Rules Accordion
     const rulesHtml = `
       <section class="accordion-card ${state.goldenRulesOpen ? 'is-open' : ''}" id="golden-rules-card">
         <button type="button" class="accordion-trigger" id="toggle-golden-rules" aria-expanded="${state.goldenRulesOpen}">
@@ -263,26 +327,23 @@
           <span class="accordion-chevron">${icon('chevronDown', 18)}</span>
         </button>
         <div class="accordion-body">
-          <div class="accordion-inner">
-            <div class="rules-list">
-              ${DATA.GOLDEN_RULES.map(
-                (r) => `
-                <div class="rule-item">
-                  ${icon(r.icon, 17)}
-                  <div>
-                    <div class="rule-title">${r.title}</div>
-                    <div class="rule-detail">${r.detail}</div>
-                  </div>
+          <div class="rules-list">
+            ${DATA.GOLDEN_RULES.map(
+              (r) => `
+              <div class="rule-item">
+                ${icon(r.icon, 17)}
+                <div>
+                  <div class="rule-title">${r.title}</div>
+                  <div class="rule-detail">${r.detail}</div>
                 </div>
-              `
-              ).join('')}
-            </div>
+              </div>
+            `
+            ).join('')}
           </div>
         </div>
       </section>
     `;
 
-    // Schedule & 3-Week PPL Selector
     const scheduleHtml = `
       <section class="schedule-card" aria-label="Calendario y ciclo PPL">
         <div class="schedule-top">
@@ -291,16 +352,15 @@
             <span>Ciclo PPL Rotativo · 3 Semanas</span>
           </span>
           ${
-            !isViewingTodayDefault()
+            !isAleViewingToday()
               ? `<button type="button" class="today-reset-btn" id="back-to-today-btn">
-                  ${icon('rotateCcw', 13)}
-                  <span>Volver a hoy</span>
+                  ${icon('rotateCcw', 13)} <span>Volver a hoy</span>
                 </button>`
               : `<span class="section-subtitle">${getDayMeta(todayDow).full} · Hoy</span>`
           }
         </div>
 
-        <div class="week-pills" role="group" aria-label="Seleccionar semana del ciclo">
+        <div class="week-pills" role="group">
           ${[1, 2, 3]
             .map(
               (w) => `
@@ -312,7 +372,7 @@
             .join('')}
         </div>
 
-        <div class="day-strip" role="group" aria-label="Seleccionar día de la semana">
+        <div class="day-strip" role="group">
           ${DATA.DAYS_META.map((d) => {
             const wId = d.index === 0 || d.index === 6 ? null : DATA.PPL_ROTATION[selectedWeek][d.index];
             const dateItem = weekDates.find((x) => x.dayIndex === d.index);
@@ -320,12 +380,7 @@
             const isSelected = manualWorkoutOverride === null && selectedDow === d.index;
             const isToday = d.index === todayDow;
             return `
-              <button
-                type="button"
-                class="day-btn ${isSelected ? 'is-selected' : ''} ${isToday ? 'is-today' : ''} ${isDone ? 'is-done' : ''}"
-                data-dow="${d.index}"
-                aria-label="${d.full}: ${wId ? DATA.WORKOUTS[wId].shortLabel : 'Descanso'}"
-              >
+              <button type="button" class="day-btn ${isSelected ? 'is-selected' : ''} ${isToday ? 'is-today' : ''} ${isDone ? 'is-done' : ''}" data-dow="${d.index}">
                 <span class="d-short">${d.short}</span>
                 <span class="d-type">${getShortRoutineTag(wId)}</span>
                 <span class="d-done-mark">${icon('check', 10)}</span>
@@ -340,10 +395,9 @@
             ${['push', 'pull', 'legs']
               .map((id) => {
                 const w = DATA.WORKOUTS[id];
-                const active = activeWorkoutId === id;
                 return `
-                <button type="button" class="jump-pill ${active ? 'is-active' : ''}" data-jump="${id}">
-                  <img src="${w.badge}" alt="" />
+                <button type="button" class="jump-pill ${activeWorkoutId === id ? 'is-active' : ''}" data-jump="${id}">
+                  <img src="${w.badge}" alt="" decoding="async" />
                   <span>${w.shortLabel}</span>
                 </button>
               `;
@@ -354,27 +408,19 @@
       </section>
     `;
 
-    // Main Routine OR Rest Day Card
-    let routineSectionHtml = '';
+    let routineHtml = '';
     if (!workout) {
-      routineSectionHtml = renderRestDayCard();
+      routineHtml = renderAleRestCard();
     } else {
-      const dayLabel =
-        manualWorkoutOverride !== null
-          ? 'Vista manual'
-          : `${getDayMeta(selectedDow).full} · Sem ${selectedWeek}`;
-
-      const heroHtml = `
+      const dayLabel = manualWorkoutOverride !== null ? 'Vista manual' : `${getDayMeta(selectedDow).full} · Sem ${selectedWeek}`;
+      routineHtml = `
         <section class="hero-card">
-          <img class="hero-bg" src="${workout.banner}" alt="" />
+          <img class="hero-bg" src="${workout.banner}" alt="" decoding="async" />
           <div class="hero-scrim"></div>
           <div class="hero-content">
             <div class="hero-info">
               <div class="hero-chip-row">
-                <span class="hero-chip">
-                  <img src="${workout.badge}" alt="" />
-                  <span>${workout.code} · ${workout.shortLabel}</span>
-                </span>
+                <span class="hero-chip"><img src="${workout.badge}" alt="" decoding="async" /><span>${workout.code} · ${workout.shortLabel}</span></span>
                 <span class="hero-day-tag">${dayLabel}</span>
               </div>
               <h2 class="hero-title">${workout.title}</h2>
@@ -382,94 +428,245 @@
               <p class="hero-tagline">${workout.tagline}</p>
             </div>
             <div class="hero-sticker-frame">
-              <img src="${workout.sticker}" alt="Sticker de pareja entrenando" />
+              <img src="${workout.sticker}" alt="Sticker de pareja entrenando" decoding="async" />
             </div>
           </div>
         </section>
-      `;
 
-      const exercisesHtml = `
         <div class="section-header">
           <h3 class="section-title">${icon('dumbbell', 15)} <span>Ejercicios del día</span></h3>
           <span class="section-subtitle">${workout.exercises.length} bloques</span>
         </div>
         <div class="exercise-list">
-          ${workout.exercises
-            .map((ex, idx) => renderExerciseCard(ex, idx, dayLog))
-            .join('')}
+          ${workout.exercises.map((ex, idx) => renderExerciseCard(ex, idx, dayLog, state.exerciseNotes)).join('')}
         </div>
-      `;
 
-      const finishHtml = `
         <section class="finish-panel">
           <button type="button" class="finish-btn ${isTodayCompleted ? 'is-already-done' : ''}" id="finish-day-btn">
             ${
               isTodayCompleted
                 ? `${icon('check', 20)} <span>Entreno de hoy registrado · Ver celebración</span>`
-                : `<img src="./assets/stickers/badge-fire.png" alt="" />
-                   <span>Terminar el Día</span>
-                   <img src="./assets/stickers/badge-heart.png" alt="" />`
+                : `<img src="./assets/stickers/badge-fire.png" alt="" decoding="async" /><span>Terminar el Día</span><img src="./assets/stickers/badge-heart.png" alt="" decoding="async" />`
             }
           </button>
           <div class="finish-sub-row">
-            <span>Racha actual: <strong style="color:var(--text-primary)">${streak} ${streak === 1 ? 'día' : 'días'}</strong> · Total: <strong style="color:var(--gold)">${totalWorkouts}</strong></span>
+            <span>Racha actual: <strong style="color:var(--text-primary)">${streak} ${streak === 1 ? 'día' : 'días'}</strong> · Total: <strong style="color:var(--peach-text)">${totalWorkouts}</strong></span>
             <button type="button" class="reset-day-btn" id="reset-day-btn">
-              ${icon('rotateCcw', 13)}
-              <span>${resetConfirmPending ? '¿Confirmar reinicio?' : 'Reiniciar día'}</span>
+              ${icon('rotateCcw', 13)} <span>${resetConfirmPending ? '¿Confirmar reinicio?' : 'Reiniciar día'}</span>
             </button>
           </div>
         </section>
       `;
-
-      routineSectionHtml = heroHtml + exercisesHtml + finishHtml;
     }
 
-    const historyHtml = renderWeeklyHistory(weekDates, totalWorkouts);
-    const habitsHtml = renderHabitsSection(dayLog);
-
-    return progressHtml + cheerHtml + rulesHtml + scheduleHtml + routineSectionHtml + historyHtml + habitsHtml;
+    return progressHtml + cheerHtml + rulesHtml + scheduleHtml + routineHtml + renderWeeklyHistory(state, weekDates, totalWorkouts) + renderAleHabits(dayLog);
   }
 
-  function renderRestDayCard() {
+  function renderAleRestCard() {
     const dayName = getDayMeta(selectedDow).full;
     return `
       <section class="rest-card">
-        <div class="rest-sticker-wrap">
-          <img src="./assets/stickers/rest-sleep.gif" alt="Pareja descansando" />
-        </div>
+        <div class="rest-sticker-wrap"><img src="./assets/stickers/rest-sleep.gif" alt="Pareja descansando" decoding="async" /></div>
         <div class="rest-pill">${icon('moon', 13)} <span>${dayName} · Recuperación</span></div>
         <h2 class="rest-title">Día de Descanso y Recuperación</h2>
-        <p class="rest-copy">
-          El músculo crece mientras descansas. Aprovecha hoy para recargar energía, cuidar tu ciclo de sueño y mantener tus hábitos diarios al 100%.
-        </p>
+        <p class="rest-copy">El músculo crece mientras descansas. Aprovecha hoy para recargar energía, cuidar tu ciclo de sueño y mantener tus hábitos diarios al 100%.</p>
         <div class="rest-pillars">
-          <div class="rest-pillar">
-            <img src="./assets/stickers/badge-moon.png" alt="" />
-            Dormir bien
-            <span>8–9 horas</span>
-          </div>
-          <div class="rest-pillar">
-            <img src="./assets/stickers/badge-water.png" alt="" />
-            Hidratación
-            <span>3.5 – 4 L</span>
-          </div>
-          <div class="rest-pillar">
-            <img src="./assets/stickers/badge-shield.png" alt="" />
-            Kegel
-            <span>5 min hoy</span>
-          </div>
+          <div class="rest-pillar"><img src="./assets/stickers/badge-moon.png" alt="" decoding="async" />Dormir bien<span>8–9 horas</span></div>
+          <div class="rest-pillar"><img src="./assets/stickers/badge-water.png" alt="" decoding="async" />Hidratación<span>3.5 – 4 L</span></div>
+          <div class="rest-pillar"><img src="./assets/stickers/badge-shield.png" alt="" decoding="async" />Kegel<span>5 min hoy</span></div>
         </div>
         <p class="rest-actions-title">¿Quieres revisar o recuperar una rutina hoy?</p>
         <div class="rest-actions">
           ${['push', 'pull', 'legs']
             .map((id) => {
               const w = DATA.WORKOUTS[id];
+              return `<button type="button" class="rest-open-btn" data-jump="${id}"><img src="${w.badge}" alt="" decoding="async" /><span>${w.shortLabel}</span></button>`;
+            })
+            .join('')}
+        </div>
+      </section>
+    `;
+  }
+  // ==========================================================================
+  // EILEEN VIEW (Independent eileen_ State, Fixed Mon-Fri, HIIT & Rest Timers)
+  // ==========================================================================
+
+  function renderEileenView() {
+    const dayLog = Storage.ensureEileenDayLog(eileenState, todayKey);
+    const workout = getEileenWorkout();
+    const isTodayCompleted = Boolean(eileenState.completedDays[todayKey]);
+    const { streak, totalWorkouts } = Storage.getStreakInfo(eileenState);
+    const weekDates = Storage.getCurrentWeekDates();
+    const isViewingToday = eileenSelectedDow === todayDow;
+
+    let progressHtml = '';
+    if (workout) {
+      const total = workout.exercises.length;
+      const done = workout.exercises.filter((ex) => dayLog.checked[ex.id]).length;
+      const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+      const isComplete = done === total && total > 0;
+      progressHtml = `
+        <div class="progress-sticky ${isComplete ? 'is-complete' : ''}">
+          <div class="progress-meta">
+            <span class="progress-label">
+              ${icon(isComplete ? 'trophy' : 'heartFilled', 15)}
+              <span>${isComplete ? 'Rutina lista para cerrar el día' : workout.title}</span>
+            </span>
+            <span class="progress-count tabular">${done} / ${total} ejercicios · ${pct}%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width:${pct}%"></div>
+          </div>
+        </div>
+      `;
+    }
+
+    const guideHtml = `
+      <section class="accordion-card ${eileenState.guideOpen ? 'is-open' : ''}" id="eileen-guide-card">
+        <button type="button" class="accordion-trigger" id="toggle-eileen-guide" aria-expanded="${eileenState.guideOpen}">
+          <span class="accordion-left">
+            <span class="gold-icon-badge">${icon('sparkles', 16)}</span>
+            <span>Guía Rápida y Tiempos</span>
+          </span>
+          <span class="accordion-chevron">${icon('chevronDown', 18)}</span>
+        </button>
+        <div class="accordion-body">
+          <div class="rules-list">
+            ${DATA.EILEEN_GUIDE.map(
+              (g) => `
+              <div class="rule-item">
+                ${icon(g.icon, 17)}
+                <div>
+                  <div class="rule-title">${g.title}</div>
+                  <div class="rule-detail">${g.detail}</div>
+                </div>
+              </div>
+            `
+            ).join('')}
+          </div>
+        </div>
+      </section>
+    `;
+
+    const fixedScheduleHtml = `
+      <section class="schedule-card" aria-label="Horario fijo lunes a viernes de Eileen">
+        <div class="schedule-top">
+          <span class="schedule-heading">
+            ${icon('calendar', 15)}
+            <span>Semana Fija · Lunes a Viernes</span>
+          </span>
+          ${
+            !isViewingToday
+              ? `<button type="button" class="today-reset-btn" id="eileen-back-today-btn">
+                  ${icon('rotateCcw', 13)} <span>Volver a hoy</span>
+                </button>`
+              : `<span class="section-subtitle">${getDayMeta(todayDow).full} · Hoy</span>`
+          }
+        </div>
+
+        <div class="eileen-day-strip" role="group">
+          ${[1, 2, 3, 4, 5]
+            .map((dow) => {
+              const w = DATA.EILEEN_DAYS[dow];
+              const meta = getDayMeta(dow);
+              const dateItem = weekDates.find((x) => x.dayIndex === dow);
+              const isDone = dateItem ? Boolean(eileenState.completedDays[dateItem.dateKey]) : false;
+              const isSelected = eileenSelectedDow === dow;
+              const isToday = dow === todayDow;
               return `
-              <button type="button" class="rest-open-btn" data-jump="${id}">
-                <img src="${w.badge}" alt="" />
-                <span>${w.shortLabel}</span>
-              </button>
-            `;
+                <button type="button" class="eileen-day-btn ${isSelected ? 'is-selected' : ''} ${isToday ? 'is-today' : ''} ${isDone ? 'is-done' : ''}" data-eileen-dow="${dow}">
+                  <span class="d-short">${meta.short}</span>
+                  <span class="d-type">${w.shortTag}</span>
+                  <span class="d-done-mark">${icon('check', 10)}</span>
+                </button>
+              `;
+            })
+            .join('')}
+        </div>
+
+        <div class="weekend-pill-row">
+          <span>Sáb y Dom: Descanso activo y estiramientos</span>
+          <button type="button" class="today-reset-btn" data-eileen-dow="6">Ver descanso</button>
+        </div>
+      </section>
+    `;
+
+    let routineHtml = '';
+    if (!workout) {
+      routineHtml = renderEileenRestCard();
+    } else {
+      routineHtml = `
+        <section class="hero-card">
+          <img class="hero-bg" src="${workout.banner}" alt="" decoding="async" />
+          <div class="hero-scrim"></div>
+          <div class="hero-content">
+            <div class="hero-info">
+              <div class="hero-chip-row">
+                <span class="hero-chip"><img src="${workout.badge}" alt="" decoding="async" /><span>${workout.code}</span></span>
+                <span class="hero-day-tag">75–95 min · En casa</span>
+              </div>
+              <h2 class="hero-title">${workout.title}</h2>
+              <p class="hero-muscles">${workout.muscles}</p>
+              <p class="hero-tagline">${workout.tagline}</p>
+            </div>
+            <div class="hero-sticker-frame">
+              <img src="${workout.sticker}" alt="Sticker de Eileen entrenando" decoding="async" />
+            </div>
+          </div>
+        </section>
+
+        <div class="section-header">
+          <h3 class="section-title">${icon('heart', 15)} <span>Rutina del ${workout.dayName}</span></h3>
+          <span class="section-subtitle">${workout.exercises.length} bloques</span>
+        </div>
+        <div class="exercise-list">
+          ${workout.exercises.map((ex, idx) => renderExerciseCard(ex, idx, dayLog, eileenState.exerciseNotes)).join('')}
+        </div>
+
+        <section class="finish-panel">
+          <button type="button" class="finish-btn ${isTodayCompleted ? 'is-already-done' : ''}" id="finish-day-btn">
+            ${
+              isTodayCompleted
+                ? `${icon('check', 20)} <span>Entreno de hoy registrado · Ver celebración</span>`
+                : `<img src="./assets/stickers/badge-heart.png" alt="" decoding="async" /><span>Terminar el Día</span><img src="./assets/stickers/badge-fire.png" alt="" decoding="async" />`
+            }
+          </button>
+          <div class="finish-sub-row">
+            <span>Tu racha: <strong style="color:var(--text-primary)">${streak} ${streak === 1 ? 'día' : 'días'}</strong> · Total: <strong style="color:var(--peach-text)">${totalWorkouts}</strong></span>
+            <button type="button" class="reset-day-btn" id="reset-day-btn">
+              ${icon('rotateCcw', 13)} <span>${resetConfirmPending ? '¿Confirmar reinicio?' : 'Reiniciar día'}</span>
+            </button>
+          </div>
+        </section>
+      `;
+    }
+
+    return progressHtml + guideHtml + fixedScheduleHtml + routineHtml + renderWeeklyHistory(eileenState, weekDates, totalWorkouts) + renderEileenHabits(dayLog);
+  }
+
+  function renderEileenRestCard() {
+    const dayName = eileenSelectedDow === 0 ? 'Domingo' : 'Sábado';
+    return `
+      <section class="rest-card">
+        <div class="rest-sticker-wrap">
+          <img src="./assets/stickers/rest-sleep.gif" alt="Descanso activo y recuperación" decoding="async" />
+        </div>
+        <div class="rest-pill">${icon('heartFilled', 13)} <span>${dayName} · Fin de semana</span></div>
+        <h2 class="rest-title">Descanso Activo y Recuperación</h2>
+        <p class="rest-copy">
+          Hoy toca consentir el cuerpo: toma buena agua, duerme delicioso y haz 10 minutitos de estiramientos suaves para volver con toda el lunes.
+        </p>
+        <div class="rest-pillars">
+          <div class="rest-pillar"><img src="./assets/stickers/badge-water.png" alt="" decoding="async" />Hidratación<span>2.5 – 3.0 L</span></div>
+          <div class="rest-pillar"><img src="./assets/stickers/badge-moon.png" alt="" decoding="async" />Sueño<span>7.5 – 8.5 h</span></div>
+          <div class="rest-pillar"><img src="./assets/stickers/eileen/badge-rest.png" alt="" decoding="async" />Estirar<span>10 min suave</span></div>
+        </div>
+        <p class="rest-actions-title">¿Quieres revisar o recuperar algún día?</p>
+        <div class="eileen-day-strip" style="margin-bottom:0;">
+          ${[1, 2, 3, 4, 5]
+            .map((dow) => {
+              const w = DATA.EILEEN_DAYS[dow];
+              return `<button type="button" class="eileen-day-btn" data-eileen-dow="${dow}"><span class="d-short">${getDayMeta(dow).short}</span><span class="d-type">${w.shortTag}</span></button>`;
             })
             .join('')}
         </div>
@@ -477,22 +674,28 @@
     `;
   }
 
-  function renderExerciseCard(ex, idx, dayLog) {
+  // ==========================================================================
+  // SHARED COMPONENTS (Exercise Card, Weekly History, Habits)
+  // ==========================================================================
+
+  function renderExerciseCard(ex, idx, dayLog, notesMap) {
     const isChecked = Boolean(dayLog.checked[ex.id]);
-    const savedNote = state.exerciseNotes[ex.id] || '';
+    const savedNote = notesMap[ex.id] || '';
     const isNoteOpen = openNoteExerciseIds.has(ex.id);
     const num = String(idx + 1).padStart(2, '0');
+
+    const restPillHtml = ex.restLabel
+      ? ex.restSec > 0
+        ? `<button type="button" class="ex-rest-pill tabular" data-quick-rest="${ex.restSec}" title="Tocar para iniciar descanso de ${ex.restSec}s">
+            ${icon('timer', 13)} <span>${ex.restLabel}</span>
+          </button>`
+        : `<span class="ex-rest-pill">${ex.restLabel}</span>`
+      : '';
 
     return `
       <article class="exercise-card ${isChecked ? 'is-checked' : ''} ${ex.isFinisher ? 'is-finisher' : ''}" data-ex-card="${ex.id}">
         <div class="ex-top">
-          <button
-            type="button"
-            class="ex-check-btn"
-            data-toggle-ex="${ex.id}"
-            aria-pressed="${isChecked}"
-            aria-label="Marcar ${escapeHtml(ex.name)} como completado"
-          >
+          <button type="button" class="ex-check-btn" data-toggle-ex="${ex.id}" aria-pressed="${isChecked}" aria-label="Marcar ${escapeHtml(ex.name)}">
             <span class="ex-check-box">${icon('check', 16)}</span>
           </button>
 
@@ -502,7 +705,10 @@
               <span class="ex-cat">${ex.category}</span>
             </div>
             <h4 class="ex-name">${ex.name}</h4>
-            <div class="ex-sets-pill tabular">${ex.sets}</div>
+            <div class="ex-badges-row">
+              <div class="ex-sets-pill tabular">${ex.sets}</div>
+              ${restPillHtml}
+            </div>
             <p class="ex-note">${ex.note}</p>
           </div>
         </div>
@@ -511,22 +717,19 @@
           ${
             ex.video
               ? `<button type="button" class="video-btn" data-open-video="${ex.id}">
-                  ${icon('playCircle', 16)}
-                  <span>Ver técnica</span>
+                  ${icon('playCircle', 16)} <span>Ver técnica</span>
                 </button>`
               : ''
           }
           ${
             ex.timerPreset
               ? `<button type="button" class="timer-launch-btn" data-launch-timer="${ex.id}">
-                  ${icon('timer', 15)}
-                  <span>${ex.timerPreset.label}</span>
+                  ${icon('timer', 15)} <span>${ex.timerPreset.label}</span>
                 </button>`
               : ''
           }
           <button type="button" class="note-toggle-btn ${savedNote ? 'has-note' : ''}" data-toggle-note="${ex.id}">
-            ${icon('note', 14)}
-            <span>${savedNote ? escapeHtml(savedNote) : 'Peso / nota'}</span>
+            ${icon('note', 14)} <span>${savedNote ? escapeHtml(savedNote) : 'Peso / nota'}</span>
           </button>
         </div>
 
@@ -536,20 +739,21 @@
             class="ex-log-input"
             data-note-input="${ex.id}"
             value="${escapeHtml(savedNote)}"
-            placeholder="Ej: 45 lb c/lado · RIR 1 · sentí muy buena técnica"
+            placeholder="${currentView === 'eileen' ? 'Ej: mochila con 4 libros · 2 botellas 1.5L' : 'Ej: 45 lb c/lado · RIR 1'}"
             autocomplete="off"
           />
         </div>
       </article>
     `;
   }
-  function renderWeeklyHistory(weekDates, totalWorkouts) {
-    const doneThisWeek = weekDates.filter((d) => state.completedDays[d.dateKey]).length;
+
+  function renderWeeklyHistory(profileState, weekDates, totalWorkouts) {
+    const doneThisWeek = weekDates.filter((d) => profileState.completedDays[d.dateKey]).length;
     return `
       <section class="history-strip" aria-label="Historial semanal">
         <div class="history-head">
           <span class="history-title">
-            <img src="./assets/stickers/badge-trophy.png" alt="" />
+            <img src="./assets/stickers/badge-trophy.png" alt="" decoding="async" />
             <span>Historial de esta semana</span>
           </span>
           <span class="history-total tabular">${doneThisWeek}/5 días · ${totalWorkouts} total</span>
@@ -558,7 +762,7 @@
           ${weekDates
             .map((d) => {
               const meta = getDayMeta(d.dayIndex);
-              const doneInfo = state.completedDays[d.dateKey];
+              const doneInfo = profileState.completedDays[d.dateKey];
               const isToday = d.dateKey === todayKey;
               return `
               <div class="h-day ${doneInfo ? 'is-completed' : ''} ${isToday ? 'is-today' : ''}">
@@ -573,12 +777,11 @@
     `;
   }
 
-  function renderHabitsSection(dayLog) {
+  function renderAleHabits(dayLog) {
     const cfg = DATA.HABITS_CONFIG;
     const liters = (dayLog.waterMl / 1000).toFixed(2);
     const waterPct = Math.min(100, Math.round((dayLog.waterMl / cfg.waterMaxMl) * 100));
     const waterGoalHit = dayLog.waterMl >= cfg.waterGoalMl;
-
     const sleepDoneCount = cfg.sleepItems.filter((it) => dayLog.sleep[it.id]).length;
     const kegelDoneCount = cfg.kegelItems.filter((it) => dayLog.kegel[it.id]).length;
     const neckWeekCount = Storage.getNeckCountThisWeek(state);
@@ -588,121 +791,68 @@
         <h3 class="section-title">${icon('sparkles', 15)} <span>Hábitos Diarios y Extras</span></h3>
         <span class="section-subtitle">Hoy</span>
       </div>
-
-      <section class="habits-grid" aria-label="Tracker de hábitos diarios">
-        <!-- Agua -->
+      <section class="habits-grid">
         <article class="habit-card">
           <div class="habit-header">
             <div class="habit-title-wrap">
-              <div class="habit-3d-icon"><img src="./assets/stickers/badge-water.png" alt="" /></div>
-              <div>
-                <h4 class="habit-title">Hidratación</h4>
-                <div class="habit-sub">Meta: 3.5 a 4.0 Litros diarios</div>
-              </div>
+              <div class="habit-3d-icon"><img src="./assets/stickers/badge-water.png" alt="" decoding="async" /></div>
+              <div><h4 class="habit-title">Hidratación</h4><div class="habit-sub">Meta: 3.5 a 4.0 Litros diarios</div></div>
             </div>
-            <span class="habit-badge tabular ${waterGoalHit ? 'is-goal' : ''}">
-              ${liters} L / 4.0 L
-            </span>
+            <span class="habit-badge tabular ${waterGoalHit ? 'is-goal' : ''}">${liters} L / 4.0 L</span>
           </div>
-
-          <div class="water-bar-wrap" aria-label="Progreso de agua ${liters} litros">
-            <div class="water-bar-fill" style="width:${waterPct}%"></div>
-            <div class="water-goal-marker" title="Meta mínima 3.5 L"></div>
-          </div>
-
+          <div class="water-bar-wrap"><div class="water-bar-fill" style="width:${waterPct}%"></div><div class="water-goal-marker"></div></div>
           <div class="water-controls">
-            <button type="button" class="water-btn is-minus" data-water="-250" aria-label="Restar 250 ml">
-              ${icon('minus', 16)}
-            </button>
-            <button type="button" class="water-btn" data-water="250">
-              ${icon('plus', 15)} <span>250 ml</span>
-            </button>
-            <button type="button" class="water-btn" data-water="500">
-              ${icon('plus', 15)} <span>500 ml</span>
-            </button>
+            <button type="button" class="water-btn is-minus" data-water="-250" aria-label="Restar 250 ml">${icon('minus', 16)}</button>
+            <button type="button" class="water-btn" data-water="250">${icon('plus', 15)} <span>250 ml</span></button>
+            <button type="button" class="water-btn" data-water="500">${icon('plus', 15)} <span>500 ml</span></button>
           </div>
-
-          <div class="water-tip">
-            ${icon('info', 15)}
-            <span>Si sudaste fuerte con el saco o la cuerda, agrega electrolitos o una pizca de sal marina a tu vaso.</span>
-          </div>
+          <div class="water-tip">${icon('info', 15)} <span>Si sudaste fuerte con el saco o la cuerda, agrega electrolitos o una pizca de sal marina a tu vaso.</span></div>
         </article>
 
-        <!-- Sueño -->
         <article class="habit-card">
           <div class="habit-header">
             <div class="habit-title-wrap">
-              <div class="habit-3d-icon"><img src="./assets/stickers/badge-moon.png" alt="" /></div>
-              <div>
-                <h4 class="habit-title">Sueño y Ciclo Circadiano</h4>
-                <div class="habit-sub">Meta: 8–9 horas de descanso real</div>
-              </div>
+              <div class="habit-3d-icon"><img src="./assets/stickers/badge-moon.png" alt="" decoding="async" /></div>
+              <div><h4 class="habit-title">Sueño y Ciclo Circadiano</h4><div class="habit-sub">Meta: 8–9 horas de descanso real</div></div>
             </div>
-            <span class="habit-badge tabular ${sleepDoneCount === cfg.sleepItems.length ? 'is-goal' : ''}">
-              ${sleepDoneCount} / ${cfg.sleepItems.length}
-            </span>
+            <span class="habit-badge tabular ${sleepDoneCount === cfg.sleepItems.length ? 'is-goal' : ''}">${sleepDoneCount} / ${cfg.sleepItems.length}</span>
           </div>
-
           <div class="checklist">
             ${cfg.sleepItems
               .map((it) => {
                 const checked = Boolean(dayLog.sleep[it.id]);
-                return `
-                <button type="button" class="check-row ${checked ? 'is-checked' : ''}" data-sleep="${it.id}" aria-pressed="${checked}">
-                  <span class="mini-box">${icon('check', 13)}</span>
-                  <span class="check-text">${it.label}</span>
-                </button>
-              `;
+                return `<button type="button" class="check-row ${checked ? 'is-checked' : ''}" data-sleep="${it.id}" aria-pressed="${checked}"><span class="mini-box">${icon('check', 13)}</span><span class="check-text">${it.label}</span></button>`;
               })
               .join('')}
           </div>
         </article>
 
-        <!-- Kegel -->
         <article class="habit-card">
           <div class="habit-header">
             <div class="habit-title-wrap">
-              <div class="habit-3d-icon"><img src="./assets/stickers/badge-shield.png" alt="" /></div>
-              <div>
-                <h4 class="habit-title">Ejercicios de Kegel</h4>
-                <div class="habit-sub">5 min diarios fuera del entreno</div>
-              </div>
+              <div class="habit-3d-icon"><img src="./assets/stickers/badge-shield.png" alt="" decoding="async" /></div>
+              <div><h4 class="habit-title">Ejercicios de Kegel</h4><div class="habit-sub">5 min diarios fuera del entreno</div></div>
             </div>
-            <span class="habit-badge tabular ${kegelDoneCount === cfg.kegelItems.length ? 'is-goal' : ''}">
-              ${kegelDoneCount} / ${cfg.kegelItems.length}
-            </span>
+            <span class="habit-badge tabular ${kegelDoneCount === cfg.kegelItems.length ? 'is-goal' : ''}">${kegelDoneCount} / ${cfg.kegelItems.length}</span>
           </div>
-
           <div class="checklist">
             ${cfg.kegelItems
               .map((it) => {
                 const checked = Boolean(dayLog.kegel[it.id]);
-                return `
-                <button type="button" class="check-row ${checked ? 'is-checked' : ''}" data-kegel="${it.id}" aria-pressed="${checked}">
-                  <span class="mini-box">${icon('check', 13)}</span>
-                  <span class="check-text">${it.label}</span>
-                </button>
-              `;
+                return `<button type="button" class="check-row ${checked ? 'is-checked' : ''}" data-kegel="${it.id}" aria-pressed="${checked}"><span class="mini-box">${icon('check', 13)}</span><span class="check-text">${it.label}</span></button>`;
               })
               .join('')}
           </div>
         </article>
 
-        <!-- Cuello -->
         <article class="habit-card">
           <div class="habit-header">
             <div class="habit-title-wrap">
-              <div class="habit-3d-icon"><img src="./assets/stickers/badge-pull.png" alt="" /></div>
-              <div>
-                <h4 class="habit-title">Trabajo de Cuello (Opcional)</h4>
-                <div class="habit-sub">2 veces por semana al final del entreno</div>
-              </div>
+              <div class="habit-3d-icon"><img src="./assets/stickers/badge-pull.png" alt="" decoding="async" /></div>
+              <div><h4 class="habit-title">Trabajo de Cuello (Opcional)</h4><div class="habit-sub">2 veces por semana al final del entreno</div></div>
             </div>
-            <span class="habit-badge tabular ${neckWeekCount >= cfg.neckInfo.weeklyGoal ? 'is-goal' : ''}">
-              ${neckWeekCount} / ${cfg.neckInfo.weeklyGoal} sem
-            </span>
+            <span class="habit-badge tabular ${neckWeekCount >= cfg.neckInfo.weeklyGoal ? 'is-goal' : ''}">${neckWeekCount} / ${cfg.neckInfo.weeklyGoal} sem</span>
           </div>
-
           <div class="checklist">
             <button type="button" class="check-row ${dayLog.neckDone ? 'is-checked' : ''}" id="toggle-neck-btn" aria-pressed="${dayLog.neckDone}">
               <span class="mini-box">${icon('check', 13)}</span>
@@ -714,81 +864,91 @@
     `;
   }
 
-  function renderEileenView() {
-    const cheers = state.eileenCheers.count || 0;
-    const cheeredToday = state.eileenCheers.lastDate === todayKey;
+  function renderEileenHabits(dayLog) {
+    const cfg = DATA.EILEEN_HABITS_CONFIG;
+    const liters = (dayLog.waterMl / 1000).toFixed(2);
+    const waterPct = Math.min(100, Math.round((dayLog.waterMl / cfg.waterMaxMl) * 100));
+    const waterGoalHit = dayLog.waterMl >= cfg.waterGoalMl;
+    const sleepDoneCount = cfg.sleepItems.filter((it) => dayLog.sleep[it.id]).length;
 
     return `
-      <div class="eileen-view">
-        <section class="eileen-hero">
-          <div class="eileen-stickers-stage">
-            <div class="eileen-main-sticker">
-              <img src="./assets/stickers/eileen-gym.gif" alt="Osita entrenando con pesas rosadas" />
-            </div>
-            <div class="eileen-side-sticker">
-              <img src="./assets/stickers/eileen-love.gif" alt="Sticker romántico de corazón" />
-            </div>
-          </div>
-
-          <div class="eileen-kicker">
-            ${icon('heartFilled', 13)}
-            <span>Próximamente · En construcción con amor</span>
-          </div>
-
-          <h2 class="eileen-title">El espacio de <em>Eileen</em> está casi listo</h2>
-          <p class="eileen-copy">
-            Estamos diseñando tu rutina personalizada paso a paso, pensada para tu ritmo, tus metas y para que entrenemos juntos más fuertes cada semana.
-          </p>
-
-          <button type="button" class="cheer-btn" id="send-cheer-btn">
-            <img src="./assets/stickers/badge-heart.png" alt="" />
-            <span>${cheeredToday ? 'Mandar otro ánimo a Alejandro' : 'Mandar ánimo a Alejandro hoy'}</span>
-          </button>
-
-          <div class="cheer-counter tabular">
-            ${
-              cheers > 0
-                ? `${cheers} ${cheers === 1 ? 'mensaje de ánimo enviado' : 'mensajes de ánimo enviados'} juntos`
-                : 'Toca el botón para aparecerle un mensajito en la pestaña de Alejandro'
-            }
-          </div>
-        </section>
-
-        <div class="section-header">
-          <h3 class="section-title">${icon('sparkles', 15)} <span>Lo que viene para ti</span></h3>
-        </div>
-
-        <section class="eileen-roadmap">
-          <article class="roadmap-item">
-            <div class="roadmap-icon"><img src="./assets/stickers/badge-pull.png" alt="" /></div>
-            <div>
-              <div class="roadmap-title">Rutina personalizada a tu medida</div>
-              <div class="roadmap-desc">Ejercicios adaptados a tus objetivos, videos técnicos claros y progresión inteligente.</div>
-            </div>
-          </article>
-
-          <article class="roadmap-item">
-            <div class="roadmap-icon"><img src="./assets/stickers/badge-fire.png" alt="" /></div>
-            <div>
-              <div class="roadmap-title">Racha compartida en pareja</div>
-              <div class="roadmap-desc">Seguimiento diario de entrenos, agua, descanso y celebraciones cuando ambos cumplen.</div>
-            </div>
-          </article>
-
-          <article class="roadmap-item">
-            <div class="roadmap-icon"><img src="./assets/stickers/badge-trophy.png" alt="" /></div>
-            <div>
-              <div class="roadmap-title">Metas hacia diciembre juntos</div>
-              <div class="roadmap-desc">Paso a paso, sin prisas pero sin pausa, construyendo su mejor versión lado a lado.</div>
-            </div>
-          </article>
-        </section>
+      <div class="section-header" style="margin-top:22px;">
+        <h3 class="section-title">${icon('sparkles', 15)} <span>Hábitos Diarios de Eileen</span></h3>
+        <span class="section-subtitle">Hoy</span>
       </div>
+      <section class="habits-grid">
+        <article class="habit-card">
+          <div class="habit-header">
+            <div class="habit-title-wrap">
+              <div class="habit-3d-icon"><img src="./assets/stickers/badge-water.png" alt="" decoding="async" /></div>
+              <div><h4 class="habit-title">Hidratación</h4><div class="habit-sub">Meta: 2.5 a 3.0 Litros diarios</div></div>
+            </div>
+            <span class="habit-badge tabular ${waterGoalHit ? 'is-goal' : ''}">${liters} L / 3.0 L</span>
+          </div>
+          <div class="water-bar-wrap"><div class="water-bar-fill" style="width:${waterPct}%"></div><div class="water-goal-marker-eileen" title="Meta mínima 2.5 L"></div></div>
+          <div class="water-controls">
+            <button type="button" class="water-btn is-minus" data-water="-250" aria-label="Restar 250 ml">${icon('minus', 16)}</button>
+            <button type="button" class="water-btn" data-water="250">${icon('plus', 15)} <span>250 ml</span></button>
+            <button type="button" class="water-btn" data-water="500">${icon('plus', 15)} <span>500 ml</span></button>
+          </div>
+        </article>
+
+        <article class="habit-card">
+          <div class="habit-header">
+            <div class="habit-title-wrap">
+              <div class="habit-3d-icon"><img src="./assets/stickers/badge-moon.png" alt="" decoding="async" /></div>
+              <div><h4 class="habit-title">Sueño y Estiramientos</h4><div class="habit-sub">Meta: 7.5 a 8.5 horas de descanso</div></div>
+            </div>
+            <span class="habit-badge tabular ${sleepDoneCount === cfg.sleepItems.length ? 'is-goal' : ''}">${sleepDoneCount} / ${cfg.sleepItems.length}</span>
+          </div>
+          <div class="checklist">
+            ${cfg.sleepItems
+              .map((it) => {
+                const checked = Boolean(dayLog.sleep[it.id]);
+                return `<button type="button" class="check-row ${checked ? 'is-checked' : ''}" data-sleep="${it.id}" aria-pressed="${checked}"><span class="mini-box">${icon('check', 13)}</span><span class="check-text">${it.label}</span></button>`;
+              })
+              .join('')}
+          </div>
+        </article>
+
+        <article class="habit-card">
+          <div class="habit-header">
+            <div class="habit-title-wrap">
+              <div class="habit-3d-icon"><img src="./assets/stickers/eileen/badge-backpack.png" alt="" decoding="async" /></div>
+              <div><h4 class="habit-title">Peso en Mochila (Esta semana)</h4><div class="habit-sub">Anota cuántos libros o botellas usas para subir poco a poco</div></div>
+            </div>
+          </div>
+          <input
+            type="text"
+            id="eileen-backpack-input"
+            class="backpack-input"
+            value="${escapeHtml(eileenState.backpackNote)}"
+            placeholder="Ej: 4 libros grandes + 2 botellas de 1.5 L (~6 kg)"
+            autocomplete="off"
+          />
+        </article>
+      </section>
+
+      <section class="cheer-mini-card">
+        <div style="font-size:0.82rem; color:var(--text-primary);">
+          <strong>Detalle en pareja:</strong> envíale un mensajito de ánimo a Alejandro hoy.
+        </div>
+        <button type="button" class="cheer-mini-btn" id="send-cheer-btn">
+          ${icon('heartFilled', 14)} <span>Mandar ánimo</span>
+        </button>
+      </section>
     `;
   }
+  // ==========================================================================
+  // LOOKUP & DYNAMIC EVENT BINDING
+  // ==========================================================================
 
   function findExerciseById(exId) {
     for (const w of Object.values(DATA.WORKOUTS)) {
+      const found = w.exercises.find((e) => e.id === exId);
+      if (found) return found;
+    }
+    for (const w of Object.values(DATA.EILEEN_DAYS)) {
       const found = w.exercises.find((e) => e.id === exId);
       if (found) return found;
     }
@@ -796,26 +956,36 @@
   }
 
   function bindDynamicEvents() {
+    const isEileen = currentView === 'eileen';
+
     // Home Menu Profile Cards
     mainEl.querySelectorAll('[data-choose-profile]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        navigateTo(btn.getAttribute('data-choose-profile'));
-      });
+      btn.addEventListener('click', () => navigateTo(btn.getAttribute('data-choose-profile')));
     });
 
-    // Golden Rules Accordion
+    // Alejandro Golden Rules Accordion
     const rulesBtn = document.getElementById('toggle-golden-rules');
     if (rulesBtn) {
       rulesBtn.addEventListener('click', () => {
         state.goldenRulesOpen = !state.goldenRulesOpen;
         Storage.saveState(state);
-        const card = document.getElementById('golden-rules-card');
-        card.classList.toggle('is-open', state.goldenRulesOpen);
+        document.getElementById('golden-rules-card').classList.toggle('is-open', state.goldenRulesOpen);
         rulesBtn.setAttribute('aria-expanded', String(state.goldenRulesOpen));
       });
     }
 
-    // Back to today
+    // Eileen Guide Accordion
+    const guideBtn = document.getElementById('toggle-eileen-guide');
+    if (guideBtn) {
+      guideBtn.addEventListener('click', () => {
+        eileenState.guideOpen = !eileenState.guideOpen;
+        Storage.saveEileenState(eileenState);
+        document.getElementById('eileen-guide-card').classList.toggle('is-open', eileenState.guideOpen);
+        guideBtn.setAttribute('aria-expanded', String(eileenState.guideOpen));
+      });
+    }
+
+    // Alejandro Schedule Controls
     const backTodayBtn = document.getElementById('back-to-today-btn');
     if (backTodayBtn) {
       backTodayBtn.addEventListener('click', () => {
@@ -826,7 +996,6 @@
       });
     }
 
-    // Week pills
     mainEl.querySelectorAll('[data-week]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const w = Number(btn.getAttribute('data-week'));
@@ -838,7 +1007,6 @@
       });
     });
 
-    // Day strip
     mainEl.querySelectorAll('[data-dow]').forEach((btn) => {
       btn.addEventListener('click', () => {
         selectedDow = Number(btn.getAttribute('data-dow'));
@@ -847,7 +1015,6 @@
       });
     });
 
-    // Quick jump buttons (Empuje / Tirón / Pierna)
     mainEl.querySelectorAll('[data-jump]').forEach((btn) => {
       btn.addEventListener('click', () => {
         manualWorkoutOverride = btn.getAttribute('data-jump');
@@ -855,19 +1022,41 @@
       });
     });
 
-    // Exercise check toggle
+    // Eileen Fixed Weekly Controls
+    const eiBackBtn = document.getElementById('eileen-back-today-btn');
+    if (eiBackBtn) {
+      eiBackBtn.addEventListener('click', () => {
+        eileenSelectedDow = todayDow;
+        renderApp();
+      });
+    }
+
+    mainEl.querySelectorAll('[data-eileen-dow]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        eileenSelectedDow = Number(btn.getAttribute('data-eileen-dow'));
+        renderApp();
+      });
+    });
+
+    // Shared Exercise Check Toggle (routes strictly to active profile storage)
     mainEl.querySelectorAll('[data-toggle-ex]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const exId = btn.getAttribute('data-toggle-ex');
-        const log = Storage.ensureDayLog(state, todayKey);
-        log.checked[exId] = !log.checked[exId];
-        Storage.saveState(state);
-
-        // Quick check if all exercises of active workout just became completed
-        const wId = getActiveWorkoutId();
-        if (log.checked[exId] && wId) {
-          const exs = DATA.WORKOUTS[wId].exercises;
-          if (exs.every((e) => log.checked[e.id])) {
+        if (isEileen) {
+          const log = Storage.ensureEileenDayLog(eileenState, todayKey);
+          log.checked[exId] = !log.checked[exId];
+          Storage.saveEileenState(eileenState);
+          const w = getEileenWorkout();
+          if (log.checked[exId] && w && w.exercises.every((e) => log.checked[e.id])) {
+            Confetti.launchCelebration('mini');
+            showToast('¡Todos los ejercicios completados! Ya puedes cerrar el día.');
+          }
+        } else {
+          const log = Storage.ensureDayLog(state, todayKey);
+          log.checked[exId] = !log.checked[exId];
+          Storage.saveState(state);
+          const wId = getAleWorkoutId();
+          if (log.checked[exId] && wId && DATA.WORKOUTS[wId].exercises.every((e) => log.checked[e.id])) {
             Confetti.launchCelebration('mini');
             showToast('¡Todos los ejercicios marcados! Ya puedes terminar el día.');
           }
@@ -876,7 +1065,24 @@
       });
     });
 
-    // Video buttons
+    // Quick Rest Pill on Exercise Card (1 tap opens & prepares exact rest countdown!)
+    mainEl.querySelectorAll('[data-quick-rest]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sec = Number(btn.getAttribute('data-quick-rest'));
+        const label = sec >= 120 ? `Descanso ${sec / 60} min` : `Descanso ${sec}s`;
+        workoutTimer.resetToPreset({
+          label,
+          mode: 'countdown',
+          workSec: sec,
+          restSec: 0,
+          rounds: 1
+        });
+        renderTimerPresets();
+        openModal(timerModal);
+      });
+    });
+
+    // Video Buttons
     mainEl.querySelectorAll('[data-open-video]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const ex = findExerciseById(btn.getAttribute('data-open-video'));
@@ -884,26 +1090,24 @@
       });
     });
 
-    // Timer launch from exercise card
+    // Timer / HIIT Launch Buttons
     mainEl.querySelectorAll('[data-launch-timer]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const ex = findExerciseById(btn.getAttribute('data-launch-timer'));
         if (ex && ex.timerPreset) {
           workoutTimer.resetToPreset(ex.timerPreset);
+          renderTimerPresets();
           openModal(timerModal);
         }
       });
     });
 
-    // Exercise weight/note toggle
+    // Exercise Notes Toggle & Save
     mainEl.querySelectorAll('[data-toggle-note]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const exId = btn.getAttribute('data-toggle-note');
-        if (openNoteExerciseIds.has(exId)) {
-          openNoteExerciseIds.delete(exId);
-        } else {
-          openNoteExerciseIds.add(exId);
-        }
+        if (openNoteExerciseIds.has(exId)) openNoteExerciseIds.delete(exId);
+        else openNoteExerciseIds.add(exId);
         const row = mainEl.querySelector(`[data-note-row="${exId}"]`);
         if (row) {
           row.classList.toggle('is-open', openNoteExerciseIds.has(exId));
@@ -919,12 +1123,12 @@
       input.addEventListener('input', () => {
         const exId = input.getAttribute('data-note-input');
         const val = input.value.trim();
-        if (val) {
-          state.exerciseNotes[exId] = val;
-        } else {
-          delete state.exerciseNotes[exId];
-        }
-        Storage.saveState(state);
+        const targetState = isEileen ? eileenState : state;
+        if (val) targetState.exerciseNotes[exId] = val;
+        else delete targetState.exerciseNotes[exId];
+        if (isEileen) Storage.saveEileenState(eileenState);
+        else Storage.saveState(state);
+
         const toggleBtn = mainEl.querySelector(`[data-toggle-note="${exId}"]`);
         if (toggleBtn) {
           toggleBtn.classList.toggle('has-note', Boolean(val));
@@ -934,28 +1138,43 @@
       });
     });
 
-    // Finish Day button
+    // Finish Day CTA
     const finishBtn = document.getElementById('finish-day-btn');
     if (finishBtn) {
       finishBtn.addEventListener('click', () => {
-        const wId = getActiveWorkoutId() || 'push';
-        const workout = DATA.WORKOUTS[wId];
-        const log = Storage.ensureDayLog(state, todayKey);
-        const doneCount = workout.exercises.filter((e) => log.checked[e.id]).length;
-
-        state.completedDays[todayKey] = {
-          workoutId: wId,
-          completedAt: new Date().toISOString(),
-          doneCount,
-          totalCount: workout.exercises.length
-        };
-        Storage.saveState(state);
-        renderApp();
-        openCelebrationModal(workout, doneCount);
+        if (isEileen) {
+          const workout = getEileenWorkout() || DATA.EILEEN_DAYS[1];
+          const log = Storage.ensureEileenDayLog(eileenState, todayKey);
+          const doneCount = workout.exercises.filter((e) => log.checked[e.id]).length;
+          eileenState.completedDays[todayKey] = {
+            dayIndex: workout.dayIndex,
+            workoutTitle: workout.title,
+            completedAt: new Date().toISOString(),
+            doneCount,
+            totalCount: workout.exercises.length
+          };
+          Storage.saveEileenState(eileenState);
+          renderApp();
+          openCelebrationModal('eileen', workout, doneCount);
+        } else {
+          const wId = getAleWorkoutId() || 'push';
+          const workout = DATA.WORKOUTS[wId];
+          const log = Storage.ensureDayLog(state, todayKey);
+          const doneCount = workout.exercises.filter((e) => log.checked[e.id]).length;
+          state.completedDays[todayKey] = {
+            workoutId: wId,
+            completedAt: new Date().toISOString(),
+            doneCount,
+            totalCount: workout.exercises.length
+          };
+          Storage.saveState(state);
+          renderApp();
+          openCelebrationModal('alejandro', workout, doneCount);
+        }
       });
     }
 
-    // Reset Day button (safe 2-tap confirm)
+    // Safe 2-Tap Reset Day Button
     const resetBtn = document.getElementById('reset-day-btn');
     if (resetBtn) {
       resetBtn.addEventListener('click', () => {
@@ -972,43 +1191,67 @@
         }
         resetConfirmPending = false;
         clearTimeout(resetConfirmTimeout);
-        const log = Storage.ensureDayLog(state, todayKey);
-        log.checked = {};
-        delete state.completedDays[todayKey];
-        Storage.saveState(state);
+        if (isEileen) {
+          const log = Storage.ensureEileenDayLog(eileenState, todayKey);
+          log.checked = {};
+          delete eileenState.completedDays[todayKey];
+          Storage.saveEileenState(eileenState);
+        } else {
+          const log = Storage.ensureDayLog(state, todayKey);
+          log.checked = {};
+          delete state.completedDays[todayKey];
+          Storage.saveState(state);
+        }
         showToast('Día reiniciado');
         renderApp();
       });
     }
 
-    // Water buttons
+    // Water Tracker (isolated per profile)
     mainEl.querySelectorAll('[data-water]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const delta = Number(btn.getAttribute('data-water'));
-        const log = Storage.ensureDayLog(state, todayKey);
-        const prev = log.waterMl;
-        log.waterMl = Math.max(0, Math.min(6000, prev + delta));
-        Storage.saveState(state);
-        if (prev < DATA.HABITS_CONFIG.waterGoalMl && log.waterMl >= DATA.HABITS_CONFIG.waterGoalMl) {
-          Confetti.launchCelebration('mini');
-          showToast('¡Meta de hidratación (3.5 L) alcanzada!');
+        if (isEileen) {
+          const log = Storage.ensureEileenDayLog(eileenState, todayKey);
+          const prev = log.waterMl;
+          log.waterMl = Math.max(0, Math.min(5000, prev + delta));
+          Storage.saveEileenState(eileenState);
+          if (prev < DATA.EILEEN_HABITS_CONFIG.waterGoalMl && log.waterMl >= DATA.EILEEN_HABITS_CONFIG.waterGoalMl) {
+            Confetti.launchCelebration('mini');
+            showToast('¡Meta de hidratación (2.5 L) alcanzada!');
+          }
+        } else {
+          const log = Storage.ensureDayLog(state, todayKey);
+          const prev = log.waterMl;
+          log.waterMl = Math.max(0, Math.min(6000, prev + delta));
+          Storage.saveState(state);
+          if (prev < DATA.HABITS_CONFIG.waterGoalMl && log.waterMl >= DATA.HABITS_CONFIG.waterGoalMl) {
+            Confetti.launchCelebration('mini');
+            showToast('¡Meta de hidratación (3.5 L) alcanzada!');
+          }
         }
         renderApp();
       });
     });
 
-    // Sleep checklist
+    // Sleep Checklist (isolated per profile)
     mainEl.querySelectorAll('[data-sleep]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-sleep');
-        const log = Storage.ensureDayLog(state, todayKey);
-        log.sleep[id] = !log.sleep[id];
-        Storage.saveState(state);
+        if (isEileen) {
+          const log = Storage.ensureEileenDayLog(eileenState, todayKey);
+          log.sleep[id] = !log.sleep[id];
+          Storage.saveEileenState(eileenState);
+        } else {
+          const log = Storage.ensureDayLog(state, todayKey);
+          log.sleep[id] = !log.sleep[id];
+          Storage.saveState(state);
+        }
         renderApp();
       });
     });
 
-    // Kegel checklist
+    // Alejandro Kegel & Neck
     mainEl.querySelectorAll('[data-kegel]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-kegel');
@@ -1019,7 +1262,6 @@
       });
     });
 
-    // Neck checklist
     const neckBtn = document.getElementById('toggle-neck-btn');
     if (neckBtn) {
       neckBtn.addEventListener('click', () => {
@@ -1030,7 +1272,16 @@
       });
     }
 
-    // Eileen Cheer button
+    // Eileen Backpack Weight Note
+    const backpackInput = document.getElementById('eileen-backpack-input');
+    if (backpackInput) {
+      backpackInput.addEventListener('input', () => {
+        eileenState.backpackNote = backpackInput.value;
+        Storage.saveEileenState(eileenState);
+      });
+    }
+
+    // Eileen Cheer to Alejandro
     const cheerBtn = document.getElementById('send-cheer-btn');
     if (cheerBtn) {
       cheerBtn.addEventListener('click', () => {
@@ -1039,13 +1290,12 @@
         Storage.saveState(state);
         Confetti.launchCelebration('mini');
         showToast('¡Ánimo enviado a Alejandro con amor!');
-        renderApp();
       });
     }
   }
 
   // ==========================================================================
-  // Modals Helpers
+  // MODALS (Video, Celebration, Profile-Aware Timer)
   // ==========================================================================
 
   function openModal(modalEl) {
@@ -1062,10 +1312,11 @@
     }
   }
 
-  // Video Modal
   function openVideoModal(exercise) {
     activeVideo = exercise.video;
-    activeVideoSource = 'youtube';
+    // Automatically use local MP4 when opened via file:// (avoids YouTube embed origin restrictions),
+    // and YouTube Embed on GitHub Pages (with instant 1-tap Local MP4 fallback!)
+    activeVideoSource = window.location.protocol === 'file:' ? 'local' : 'youtube';
     document.getElementById('video-modal-title').textContent = exercise.name;
     document.getElementById('video-modal-sub').textContent = `${activeVideo.title} · ${activeVideo.channel}`;
     document.getElementById('video-external-link').href = `https://www.youtube.com/watch?v=${activeVideo.youtubeId}`;
@@ -1101,8 +1352,7 @@
         container.innerHTML = `
           <div class="local-missing-box">
             ${icon('video', 28)}
-            <strong>Clip local aún no descargado</strong>
-            <span>Ejecuta <code>scripts/download-videos.ps1</code> (con <code>yt-dlp</code>) para guardarlo en:</span>
+            <strong>No se encontró el archivo local</strong>
             <code>assets/videos/${escapeHtml(activeVideo.localFile)}</code>
             <button type="button" class="video-btn" id="switch-back-yt" style="margin-top:4px;">
               ${icon('playCircle', 15)} <span>Volver a YouTube Embed</span>
@@ -1126,12 +1376,23 @@
     closeModal(videoModal);
   }
 
-  // Celebration Modal
-  function openCelebrationModal(workout, doneCount) {
-    const { streak, totalWorkouts } = Storage.getStreakInfo(state);
-    const msgs = DATA.CELEBRATION_MESSAGES;
-    const msg = msgs[(totalWorkouts - 1) % msgs.length] || msgs[0];
+  function openCelebrationModal(who, workout, doneCount) {
+    const isEileen = who === 'eileen';
+    const targetState = isEileen ? eileenState : state;
+    const { streak, totalWorkouts } = Storage.getStreakInfo(targetState);
+    const msgs = isEileen ? DATA.EILEEN_CELEBRATION_MESSAGES : DATA.CELEBRATION_MESSAGES;
+    const msg = msgs[Math.max(0, totalWorkouts - 1) % msgs.length] || msgs[0];
 
+    const stickerImg = document.getElementById('celebration-sticker-img');
+    if (stickerImg) {
+      stickerImg.src = isEileen
+        ? './assets/stickers/eileen/eileen-celebrate.gif'
+        : './assets/stickers/celebration-hug.gif';
+    }
+
+    document.getElementById('celebration-title').textContent = isEileen
+      ? '¡Lo lograste, Eileen!'
+      : '¡Entreno Completado!';
     document.getElementById('celebration-msg').textContent = msg;
     document.getElementById('celebration-sub').textContent = `${workout.title} · ${doneCount}/${workout.exercises.length} ejercicios completados`;
     document.getElementById('cel-streak-val').textContent = `${streak} ${streak === 1 ? 'día' : 'días'}`;
@@ -1141,20 +1402,39 @@
     openModal(celebrationModal);
   }
 
-  // Timer UI
+  function getActivePresets() {
+    return currentView === 'eileen' ? EILEEN_TIMER_PRESETS : ALEJANDRO_TIMER_PRESETS;
+  }
+
   function renderTimerPresets() {
     const wrap = document.getElementById('timer-presets');
-    wrap.innerHTML = TIMER_PRESETS.map(
-      (p) => `
-      <button type="button" class="timer-preset-btn" data-timer-preset="${p.id}">${p.label}</button>
-    `
-    ).join('');
+    const subEl = document.getElementById('timer-modal-sub');
+    const presets = getActivePresets();
+    if (subEl) {
+      subEl.textContent =
+        currentView === 'eileen'
+          ? 'Descansos rápidos (30s–3m), isométricos y circuitos HIIT'
+          : 'Descansos, Saco de Boxeo, Cuerda y Plancha';
+    }
+
+    let html = '';
+    let lastGroup = '';
+    for (const p of presets) {
+      if (p.group && p.group !== lastGroup) {
+        lastGroup = p.group;
+        html += `<div class="timer-preset-group-label">${p.group}</div>`;
+      }
+      html += `<button type="button" class="timer-preset-btn" data-timer-preset="${p.id}">${p.label}</button>`;
+    }
+    wrap.innerHTML = html;
+
     wrap.querySelectorAll('[data-timer-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const preset = TIMER_PRESETS.find((x) => x.id === btn.getAttribute('data-timer-preset'));
+        const preset = presets.find((x) => x.id === btn.getAttribute('data-timer-preset'));
         if (preset) workoutTimer.resetToPreset(preset);
       });
     });
+    updateTimerUI();
   }
 
   function updateTimerUI() {
@@ -1162,25 +1442,60 @@
     const clockEl = document.getElementById('timer-clock');
     const phaseEl = document.getElementById('timer-phase');
     const roundEl = document.getElementById('timer-round');
+    const hiitBox = document.getElementById('timer-hiit-box');
     const toggleBtn = document.getElementById('timer-toggle-btn');
 
     clockEl.textContent = Timer.formatMMSS(timerState.remainingSec);
 
     phaseEl.className = 'timer-phase-badge';
     if (timerState.phase === 'rest') {
-      phaseEl.textContent = 'Descanso';
+      phaseEl.textContent = 'Descanso entre ejercicios';
+      phaseEl.classList.add('is-rest');
+    } else if (timerState.phase === 'round-rest') {
+      phaseEl.textContent = 'Descanso entre rondas (2 min)';
       phaseEl.classList.add('is-rest');
     } else if (timerState.phase === 'done') {
       phaseEl.textContent = '¡Terminado!';
       phaseEl.classList.add('is-done');
     } else {
-      phaseEl.textContent = timerState.preset.mode === 'rounds' ? 'Round Activo' : timerState.preset.label;
+      phaseEl.textContent =
+        timerState.preset.mode === 'hiit'
+          ? '¡Trabajo HIIT!'
+          : timerState.preset.mode === 'rounds'
+          ? 'Round Activo'
+          : timerState.preset.label;
     }
 
-    if (timerState.preset.mode === 'rounds') {
-      roundEl.textContent = `Round ${timerState.currentRound} de ${timerState.totalRounds}`;
+    if (timerState.preset.mode === 'hiit') {
+      roundEl.textContent = `Ronda ${timerState.currentRound} de ${timerState.totalRounds} · Ejercicio ${timerState.currentExerciseIdx + 1} de ${timerState.totalExercises}`;
+      if (hiitBox) {
+        hiitBox.style.display = 'block';
+        if (timerState.phase === 'done') {
+          hiitBox.innerHTML = `<div class="timer-hiit-exercise">¡Circuito HIIT completado! Toma agua y respira profundo.</div>`;
+        } else if (timerState.phase === 'round-rest') {
+          hiitBox.innerHTML = `
+            <div class="timer-hiit-exercise">Toma agua y recupera el aire</div>
+            <div class="timer-hiit-next">Ronda ${timerState.currentRound + 1} inicia con: ${escapeHtml(timerState.nextExerciseName)}</div>
+          `;
+        } else if (timerState.phase === 'rest') {
+          hiitBox.innerHTML = `
+            <div class="timer-hiit-exercise">Descansa y prepárate</div>
+            <div class="timer-hiit-next">Siguiente: ${escapeHtml(timerState.nextExerciseName)}</div>
+          `;
+        } else {
+          hiitBox.innerHTML = `
+            <div class="timer-hiit-exercise">${escapeHtml(timerState.currentExerciseName)}</div>
+            <div class="timer-hiit-next">${timerState.currentExerciseIdx + 1 < timerState.totalExercises ? `Luego: ${escapeHtml(timerState.nextExerciseName)}` : 'Último ejercicio de esta ronda'}</div>
+          `;
+        }
+      }
     } else {
-      roundEl.textContent = timerState.running ? 'En marcha...' : 'Listo para iniciar';
+      if (hiitBox) hiitBox.style.display = 'none';
+      if (timerState.preset.mode === 'rounds') {
+        roundEl.textContent = `Round ${timerState.currentRound} de ${timerState.totalRounds}`;
+      } else {
+        roundEl.textContent = timerState.running ? 'En marcha...' : 'Listo para iniciar';
+      }
     }
 
     toggleBtn.innerHTML = timerState.running
@@ -1189,10 +1504,12 @@
 
     openTimerBtn.classList.toggle('timer-active', timerState.running);
 
+    const presets = getActivePresets();
     document.querySelectorAll('[data-timer-preset]').forEach((btn) => {
-      const p = TIMER_PRESETS.find((x) => x.id === btn.getAttribute('data-timer-preset'));
+      const p = presets.find((x) => x.id === btn.getAttribute('data-timer-preset'));
       const active =
         p &&
+        p.mode === timerState.preset.mode &&
         p.workSec === timerState.preset.workSec &&
         p.rounds === timerState.preset.rounds;
       btn.classList.toggle('is-active', Boolean(active));
@@ -1207,9 +1524,11 @@
     showToast(next === 'dark' ? 'Modo noche pastel activado' : 'Modo claro pastel activado');
   });
 
-  openTimerBtn.addEventListener('click', () => openModal(timerModal));
+  openTimerBtn.addEventListener('click', () => {
+    renderTimerPresets();
+    openModal(timerModal);
+  });
 
-  // Modal close handlers
   document.getElementById('close-video-modal').addEventListener('click', closeVideoModal);
   document.getElementById('close-celebration-modal').addEventListener('click', () => closeModal(celebrationModal));
   document.getElementById('celebration-ok-btn').addEventListener('click', () => closeModal(celebrationModal));
@@ -1250,7 +1569,7 @@
     }
   });
 
-  // Optional URL hash support (#eileen / #alejandro / #menu)
+  // URL hash support (#menu / #alejandro / #eileen)
   function applyHashProfile() {
     const h = (window.location.hash || '').toLowerCase();
     if (h === '#eileen') currentView = 'eileen';
@@ -1258,7 +1577,11 @@
     else if (h === '#menu') currentView = 'menu';
   }
   applyHashProfile();
-  window.addEventListener('hashchange', () => { applyHashProfile(); renderApp(); });
+  window.addEventListener('hashchange', () => {
+    applyHashProfile();
+    renderTimerPresets();
+    renderApp();
+  });
 
   // Boot!
   applyTheme(state.theme || 'light');

@@ -1,7 +1,13 @@
 (function () {
   let audioCtx = null;
 
-  function playBeep(freq = 880, duration = 0.14, count = 1) {
+  function playCue(freq = 880, duration = 0.14, count = 1, vibratePattern = null) {
+    try {
+      if (vibratePattern && typeof navigator !== 'undefined' && navigator.vibrate) {
+        navigator.vibrate(vibratePattern);
+      }
+    } catch (_) {}
+
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return;
@@ -42,8 +48,9 @@
     resetToPreset(preset) {
       this.stop();
       this.preset = { ...preset };
-      this.phase = 'work'; // 'work' | 'rest' | 'done'
+      this.phase = 'work'; // 'work' | 'rest' | 'round-rest' | 'done'
       this.currentRound = 1;
+      this.currentExerciseIdx = 0;
       this.remainingSec = preset.workSec;
       this.phaseTotalSec = preset.workSec;
       this.running = false;
@@ -66,7 +73,7 @@
       if (this.running) return;
       this.running = true;
       this.endTimestamp = Date.now() + this.remainingSec * 1000;
-      if (!this.muted) playBeep(660, 0.08, 1);
+      if (!this.muted) playCue(660, 0.08, 1, 40);
       this.intervalId = setInterval(() => this.tick(), 200);
       this.emit();
     }
@@ -95,7 +102,7 @@
       if (rem !== this.remainingSec) {
         this.remainingSec = rem;
         if (rem <= 3 && rem > 0 && !this.muted) {
-          playBeep(520, 0.07, 1);
+          playCue(540, 0.07, 1, 25);
         }
         if (rem === 0) {
           this.advancePhase();
@@ -106,7 +113,70 @@
     }
 
     advancePhase() {
-      if (this.preset.mode === 'rounds') {
+      const mode = this.preset.mode;
+
+      if (mode === 'hiit') {
+        const exList = this.preset.exercises || [];
+        const totalEx = Math.max(1, exList.length);
+        const totalRounds = this.preset.rounds || 3;
+
+        if (this.phase === 'work') {
+          const isLastExInRound = this.currentExerciseIdx >= totalEx - 1;
+          const isLastRound = this.currentRound >= totalRounds;
+
+          if (isLastExInRound && isLastRound) {
+            this.finish();
+            return;
+          }
+
+          if (isLastExInRound) {
+            // Between rounds rest (e.g., 2 min)
+            const rr = this.preset.roundRestSec || 120;
+            this.phase = 'round-rest';
+            this.remainingSec = rr;
+            this.phaseTotalSec = rr;
+            this.endTimestamp = Date.now() + rr * 1000;
+            if (!this.muted) playCue(740, 0.15, 2, [80, 60, 80]);
+            this.emit();
+            return;
+          }
+
+          // Rest between exercises within round
+          const er = this.preset.restSec || 30;
+          this.phase = 'rest';
+          this.remainingSec = er;
+          this.phaseTotalSec = er;
+          this.endTimestamp = Date.now() + er * 1000;
+          if (!this.muted) playCue(720, 0.12, 2, [60, 50, 60]);
+          this.emit();
+          return;
+        }
+
+        if (this.phase === 'rest') {
+          this.currentExerciseIdx++;
+          this.phase = 'work';
+          this.remainingSec = this.preset.workSec;
+          this.phaseTotalSec = this.preset.workSec;
+          this.endTimestamp = Date.now() + this.preset.workSec * 1000;
+          if (!this.muted) playCue(920, 0.14, 2, [100]);
+          this.emit();
+          return;
+        }
+
+        if (this.phase === 'round-rest') {
+          this.currentRound++;
+          this.currentExerciseIdx = 0;
+          this.phase = 'work';
+          this.remainingSec = this.preset.workSec;
+          this.phaseTotalSec = this.preset.workSec;
+          this.endTimestamp = Date.now() + this.preset.workSec * 1000;
+          if (!this.muted) playCue(960, 0.16, 2, [120, 60, 120]);
+          this.emit();
+          return;
+        }
+      }
+
+      if (mode === 'rounds') {
         if (this.phase === 'work') {
           if (this.currentRound >= this.preset.rounds) {
             this.finish();
@@ -117,7 +187,7 @@
             this.remainingSec = this.preset.restSec;
             this.phaseTotalSec = this.preset.restSec;
             this.endTimestamp = Date.now() + this.remainingSec * 1000;
-            if (!this.muted) playBeep(740, 0.14, 2);
+            if (!this.muted) playCue(740, 0.14, 2, [80, 50, 80]);
             this.emit();
             return;
           }
@@ -125,38 +195,43 @@
           this.remainingSec = this.preset.workSec;
           this.phaseTotalSec = this.preset.workSec;
           this.endTimestamp = Date.now() + this.remainingSec * 1000;
-          if (!this.muted) playBeep(920, 0.14, 2);
+          if (!this.muted) playCue(920, 0.14, 2, [100]);
           this.emit();
         } else {
-          // Rest finished -> next work round
           this.currentRound++;
           this.phase = 'work';
           this.remainingSec = this.preset.workSec;
           this.phaseTotalSec = this.preset.workSec;
           this.endTimestamp = Date.now() + this.remainingSec * 1000;
-          if (!this.muted) playBeep(920, 0.14, 2);
+          if (!this.muted) playCue(920, 0.14, 2, [100]);
           this.emit();
         }
-      } else {
-        this.finish();
+        return;
       }
+
+      this.finish();
     }
 
     finish() {
       this.stop();
       this.phase = 'done';
       this.remainingSec = 0;
-      if (!this.muted) playBeep(980, 0.16, 3);
+      if (!this.muted) playCue(980, 0.16, 3, [120, 70, 120, 70, 200]);
       this.emit();
     }
 
     emit() {
       if (typeof this.onUpdate === 'function') {
+        const exercises = this.preset.exercises || [];
         this.onUpdate({
           preset: this.preset,
           phase: this.phase,
           currentRound: this.currentRound,
-          totalRounds: this.preset.rounds,
+          totalRounds: this.preset.rounds || 1,
+          currentExerciseIdx: this.currentExerciseIdx,
+          totalExercises: exercises.length,
+          currentExerciseName: exercises[this.currentExerciseIdx] || '',
+          nextExerciseName: exercises[this.currentExerciseIdx + 1] || exercises[0] || '',
           remainingSec: this.remainingSec,
           phaseTotalSec: this.phaseTotalSec,
           running: this.running,

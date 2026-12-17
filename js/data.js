@@ -332,12 +332,547 @@
   ];
 
   window.FitCouple = window.FitCouple || {};
+
+  const EILEEN_GUIDE = [
+    {
+      id: 'ei-block',
+      icon: 'clock',
+      title: 'Bloque diario (~75 a 95 min sin prisas)',
+      detail: '10–15 min calentamiento articular + 45–50 min fuerza/isométricos + 15–20 min HIIT bajo impacto + 10 min estiramientos.'
+    },
+    {
+      id: 'ei-rest',
+      icon: 'timer',
+      title: 'Descanso entre cambios de ejercicio',
+      detail: '2 a 3 minutos para tomar agua, acomodar silla o mochila y recuperar bien el aire.'
+    },
+    {
+      id: 'ei-tempo',
+      icon: 'activity',
+      title: 'Velocidad (Tempo) en casa',
+      detail: 'Bajar controlado en 2–3 segundos y subir firme. Usa mochila con libros/botellas, botellones, silla, pared y cama o sillón.'
+    },
+    {
+      id: 'ei-prog',
+      icon: 'sparkles',
+      title: 'Progresión paso a paso',
+      detail: 'Cuando un ejercicio se sienta fácil, agrega un libro o botella extra a la mochila.'
+    }
+  ];
+
+  const EILEEN_HIIT_TUE_EXERCISES = [
+    'Sentadilla sin salto + paso lateral rápido',
+    'Escaladores lentos con manos en silla/cama',
+    'Golpes al aire rápidos (jab-cross)',
+    'Marcha rápida subiendo bien las rodillas sin saltar'
+  ];
+
+  const EILEEN_HIIT_WED_EXERCISES = [
+    'Step Jacks (abriendo un pie a cada lado sin saltar, brazos arriba)',
+    'Sentadilla rápida a silla + subir en puntas de pies',
+    'Escaladores en silla/cama a ritmo constante',
+    'Patada trasera de glúteo de pie alternando piernas',
+    'Boxeo al aire rápido (rectos y ganchos)'
+  ];
+
+  // Fixed Monday-Friday schedule for Eileen
+  const EILEEN_DAYS = {
+    1: {
+      dayIndex: 1,
+      dayName: 'Lunes',
+      shortTag: 'Glúteo A',
+      code: 'LUNES',
+      title: 'Pierna y Glúteo A',
+      muscles: 'Enfoque Glúteo · Femoral · Estabilidad',
+      badge: './assets/stickers/eileen/badge-glute.png',
+      sticker: './assets/stickers/eileen/eileen-yoga.gif',
+      banner: './assets/photos/banner-legs.jpg',
+      tagline: 'Activación profunda de glúteo, cadena posterior e isométrico final.',
+      exercises: [
+        {
+          id: 'ei-mon-1',
+          name: 'Hip Thrust en cama o sillón (con mochila en la cadera)',
+          sets: '4 × 12–15 reps',
+          restLabel: 'Descanso: 90s',
+          restSec: 90,
+          category: 'Glúteo principal',
+          note: 'Espalda alta apoyada en el borde de la cama. Haz una pausa isométrica de 2 segundos apretando glúteos arriba en cada rep.',
+          video: {
+            youtubeId: 'fECm0V7ePFk',
+            title: '¿Cómo hacer un Hip Thrust en casa?',
+            channel: 'Melanie Martillo',
+            localFile: 'hip-thrust-cama.mp4'
+          }
+        },
+        {
+          id: 'ei-mon-2',
+          name: 'Peso Muerto Rumano con mochila o botellones',
+          sets: '4 × 12–15 reps',
+          restLabel: 'Descanso: 90s',
+          restSec: 90,
+          category: 'Femoral y Glúteo',
+          note: 'Rodillas semiflexionadas, empuja la cadera hacia atrás manteniendo el peso pegado a las piernas.',
+          video: {
+            youtubeId: '8qNrTuZ0rXM',
+            title: 'Peso Muerto Rumano (RDL) correctamente',
+            channel: 'ATHLEAN-X Español',
+            localFile: 'peso-muerto-rumano.mp4'
+          }
+        },
+        {
+          id: 'ei-mon-3',
+          name: 'Puente de glúteo a una pierna (en el suelo)',
+          sets: '3 × 10–12 reps por pierna',
+          restLabel: 'Descanso: 60s',
+          restSec: 60,
+          category: 'Unilateral',
+          note: 'Sube la cadera controlando que no se caiga hacia los lados.'
+        },
+        {
+          id: 'ei-mon-4',
+          name: 'Abducción de cadera acostada de lado',
+          sets: '3 × 15–20 reps por lado',
+          restLabel: 'Descanso: 60s',
+          restSec: 60,
+          category: 'Glúteo medio',
+          note: 'Elevación lateral de pierna; puedes apoyar una botella o mochila ligera en el muslo.'
+        },
+        {
+          id: 'ei-mon-5',
+          name: 'Isométrico de Glúteo (Puente mantenido arriba)',
+          sets: '3 × 40–60 seg',
+          restLabel: 'Descanso: 60s',
+          restSec: 60,
+          category: 'Isométrico',
+          note: 'Sostén la cadera arriba apretando glúteos al máximo sin bajar.',
+          timerPreset: {
+            label: 'Isométrico 50s',
+            mode: 'countdown',
+            workSec: 50,
+            restSec: 0,
+            rounds: 1
+          }
+        },
+        {
+          id: 'ei-mon-6',
+          name: 'Cierre opcional (15 min)',
+          sets: '15 min bajo impacto',
+          restLabel: 'Ritmo suave',
+          restSec: 0,
+          category: 'Recuperación activa',
+          isFinisher: true,
+          note: 'Caminata rápida en el sitio o pasos suaves de bajo impacto para soltar piernas.'
+        }
+      ]
+    },
+
+    2: {
+      dayIndex: 2,
+      dayName: 'Martes',
+      shortTag: 'Sup A',
+      code: 'MARTES',
+      title: 'Tren Superior A + HIIT',
+      muscles: 'Pecho · Espalda · Hombro · Tríceps · Cardio Bajo Impacto',
+      badge: './assets/stickers/badge-pull.png',
+      sticker: './assets/stickers/eileen-gym.gif',
+      banner: './assets/photos/banner-pull.jpg',
+      tagline: 'Postura fuerte, brazos definidos y circuito HIIT sin saltos.',
+      exercises: [
+        {
+          id: 'ei-tue-1',
+          name: 'Flexiones inclinadas (manos en mesa o cama)',
+          sets: '4 × 8–12 reps',
+          restLabel: 'Descanso: 90s',
+          restSec: 90,
+          category: 'Tren Superior',
+          note: 'Cuerpo recto en bloque (mejor que arrodilladas). Con las semanas ve bajando la altura del apoyo.',
+          video: {
+            youtubeId: 'uCTbmCjiF7Y',
+            title: 'Claves para hacer Flexiones Inclinadas',
+            channel: 'Instituto de Entrenamiento Personal',
+            localFile: 'flexiones-inclinadas.mp4'
+          }
+        },
+        {
+          id: 'ei-tue-2',
+          name: 'Remo a un brazo con mochila o botellón',
+          sets: '4 × 12–15 reps por brazo',
+          restLabel: 'Descanso: 60–75s',
+          restSec: 75,
+          category: 'Espalda',
+          note: 'Apoya una mano en una silla, espalda recta, jala la mochila hacia tu cadera.'
+        },
+        {
+          id: 'ei-tue-3',
+          name: 'Press de hombros sentada con botellas de agua',
+          sets: '3 × 12–15 reps',
+          restLabel: 'Descanso: 60s',
+          restSec: 60,
+          category: 'Hombros',
+          note: 'Empuja controlado arriba sin encoger el cuello.'
+        },
+        {
+          id: 'ei-tue-4',
+          name: 'Elevaciones laterales con botellas (500 ml a 1 L)',
+          sets: '3 × 15 reps',
+          restLabel: 'Descanso: 60s',
+          restSec: 60,
+          category: 'Hombros',
+          note: 'Sube controlado hasta la altura de los hombros.'
+        },
+        {
+          id: 'ei-tue-5',
+          name: 'Fondos de tríceps en silla (rodillas dobladas)',
+          sets: '3 × 10–12 reps',
+          restLabel: 'Descanso: 60s',
+          restSec: 60,
+          category: 'Tríceps',
+          note: 'Entre más cerca estén los pies de la silla, más fácil es regular la intensidad.'
+        },
+        {
+          id: 'ei-tue-6',
+          name: 'Isométrico de espalda baja (Superman mantenido)',
+          sets: '3 × 25–35 seg',
+          restLabel: 'Descanso: 60s',
+          restSec: 60,
+          category: 'Isométrico',
+          note: 'Boca abajo, levanta suavemente pecho y brazos del suelo cuidando la postura.',
+          timerPreset: {
+            label: 'Isométrico 30s',
+            mode: 'countdown',
+            workSec: 30,
+            restSec: 0,
+            rounds: 1
+          }
+        },
+        {
+          id: 'ei-tue-7',
+          name: 'Bloque Final – HIIT Bajo Impacto (12 min)',
+          sets: '3 rondas · 30s trabajo / 30s descanso · 2 min entre rondas',
+          restLabel: '2 min entre rondas',
+          restSec: 120,
+          category: 'HIIT Bajo Impacto',
+          isFinisher: true,
+          note: '(1) Sentadilla sin salto + paso lateral rápido · (2) Escaladores lentos con manos en silla/cama · (3) Golpes al aire rápidos (jab-cross) · (4) Marcha rápida subiendo bien las rodillas sin saltar.',
+          timerPreset: {
+            label: 'HIIT Martes (3 × 30s/30s)',
+            mode: 'hiit',
+            workSec: 30,
+            restSec: 30,
+            roundRestSec: 120,
+            rounds: 3,
+            exercises: EILEEN_HIIT_TUE_EXERCISES
+          }
+        }
+      ]
+    },
+
+    3: {
+      dayIndex: 3,
+      dayName: 'Miércoles',
+      shortTag: 'Metab.',
+      code: 'MIÉRCOLES',
+      title: 'Día Metabólico + Core',
+      muscles: 'HIIT Bajo Impacto · Cintura · Espalda Baja',
+      badge: './assets/stickers/eileen/badge-hiit.png',
+      sticker: './assets/stickers/eileen/eileen-exercise.gif',
+      banner: './assets/photos/banner-boxing.jpg',
+      tagline: 'Energía metabólica sin impacto seguida de core profundo e isométricos.',
+      exercises: [
+        {
+          id: 'ei-wed-1',
+          name: 'Bloque 1 – Circuito HIIT Bajo Impacto (20–24 min)',
+          sets: '4 rondas · 35s trabajo / 25s descanso · 2 min entre rondas',
+          restLabel: 'Luego descansa 3–4 min',
+          restSec: 180,
+          category: 'HIIT Bajo Impacto',
+          isFinisher: true,
+          note: '(1) Step Jacks sin saltar · (2) Sentadilla rápida a silla + subir en puntas · (3) Escaladores en silla/cama · (4) Patada trasera de glúteo alternando · (5) Boxeo al aire rápido (rectos y ganchos). Descansa 3 a 4 min completos antes del Bloque 2.',
+          timerPreset: {
+            label: 'HIIT Miércoles (4 × 35s/25s)',
+            mode: 'hiit',
+            workSec: 35,
+            restSec: 25,
+            roundRestSec: 120,
+            rounds: 4,
+            exercises: EILEEN_HIIT_WED_EXERCISES
+          }
+        },
+        {
+          id: 'ei-wed-2',
+          name: 'Dead Bug (Bicho muerto)',
+          sets: '3 × 10–12 reps por lado',
+          restLabel: 'Descanso: 60s',
+          restSec: 60,
+          category: 'Core profundo',
+          note: 'Muy lento, espalda baja SIEMPRE pegada al suelo (aprieta la cintura profunda).',
+          video: {
+            youtubeId: 'BLuJ1J8A6mM',
+            title: 'Dead bug paso a paso: abdomen firme',
+            channel: 'Vitar Club',
+            localFile: 'dead-bug.mp4'
+          }
+        },
+        {
+          id: 'ei-wed-3',
+          name: 'Plancha frontal [Isométrico]',
+          sets: '3 × 30–45 seg',
+          restLabel: 'Descanso: 60s',
+          restSec: 60,
+          category: 'Isométrico',
+          note: 'En el suelo o con manos en la cama si cuesta mantener la espalda recta.',
+          timerPreset: {
+            label: 'Plancha 40s',
+            mode: 'countdown',
+            workSec: 40,
+            restSec: 0,
+            rounds: 1
+          }
+        },
+        {
+          id: 'ei-wed-4',
+          name: 'Plancha lateral con rodillas dobladas [Isométrico]',
+          sets: '3 × 20–30 seg por lado',
+          restLabel: 'Descanso: 60s',
+          restSec: 60,
+          category: 'Isométrico',
+          note: 'Cadera arriba firme, sin hundir la cintura.',
+          timerPreset: {
+            label: 'Lateral 25s',
+            mode: 'countdown',
+            workSec: 25,
+            restSec: 0,
+            rounds: 1
+          }
+        },
+        {
+          id: 'ei-wed-5',
+          name: 'Bird-Dog (en 4 apoyos)',
+          sets: '3 × 10 reps por lado',
+          restLabel: 'Descanso: 60s',
+          restSec: 60,
+          category: 'Espalda baja & Core',
+          note: 'Estira brazo y pierna contraria y aguanta 2 segundos arriba sin arquear la espalda baja.',
+          video: {
+            youtubeId: 'xNictseidIE',
+            title: 'Cómo hacer Bird-Dog correctamente',
+            channel: 'Emotion Training',
+            localFile: 'bird-dog.mp4'
+          }
+        }
+      ]
+    },
+
+    4: {
+      dayIndex: 4,
+      dayName: 'Jueves',
+      shortTag: 'Pierna B',
+      code: 'JUEVES',
+      title: 'Pierna y Glúteo B',
+      muscles: 'Enfoque Cuádriceps · Glúteo · Pantorrillas',
+      badge: './assets/stickers/eileen/badge-glute.png',
+      sticker: './assets/stickers/eileen/eileen-cardio.gif',
+      banner: './assets/photos/banner-legs.jpg',
+      tagline: 'Piernas firmes, control total y el reto estrella de Wall Sit.',
+      exercises: [
+        {
+          id: 'ei-thu-1',
+          name: 'Sentadilla a silla (o libre con mochila pegada al pecho)',
+          sets: '4 × 12–15 reps',
+          restLabel: 'Descanso: 90s',
+          restSec: 90,
+          category: 'Cuádriceps',
+          note: 'Baja hasta tocar suavemente la silla con los glúteos y sube firme.'
+        },
+        {
+          id: 'ei-thu-2',
+          name: 'Sentadilla Sumo con mochila o botellón al centro',
+          sets: '4 × 12–15 reps',
+          restLabel: 'Descanso: 90s',
+          restSec: 90,
+          category: 'Glúteo & Aductores',
+          note: 'Piernas bien abiertas, puntas hacia afuera, pecho erguido.',
+          video: {
+            youtubeId: 'PFh39yoRSes',
+            title: 'Así se hacen los Sumo Squats',
+            channel: 'Gym Topz',
+            localFile: 'sentadilla-sumo.mp4'
+          }
+        },
+        {
+          id: 'ei-thu-3',
+          name: 'Zancadas estáticas (asistidas en pared o silla)',
+          sets: '3 × 10–12 reps por pierna',
+          restLabel: 'Descanso: 75s',
+          restSec: 75,
+          category: 'Unilateral',
+          note: 'Apoya una mano en la pared o silla para equilibrio total y baja controlado.'
+        },
+        {
+          id: 'ei-thu-4',
+          name: 'Elevación de talones de pie (Pantorrillas)',
+          sets: '4 × 15–20 reps',
+          restLabel: 'Descanso: 45–60s',
+          restSec: 45,
+          category: 'Pantorrillas',
+          note: 'Sube en puntas y aguanta 1–2 segundos arriba.'
+        },
+        {
+          id: 'ei-thu-5',
+          name: 'Isométrico estrella: Sentadilla en Pared (Wall Sit)',
+          sets: '3 × 35–60 seg',
+          restLabel: 'Descanso: 75s',
+          restSec: 75,
+          category: 'Isométrico estrella',
+          note: 'Espalda completamente pegada a la pared, rodillas a 90°, sin apoyar las manos en los muslos.',
+          video: {
+            youtubeId: 'LOOHr7p-_XQ',
+            title: 'Cómo hacer Sentadilla a la Pared (Wall Sit)',
+            channel: 'Bax Lifts',
+            localFile: 'wall-sit.mp4'
+          },
+          timerPreset: {
+            label: 'Wall Sit 45s',
+            mode: 'countdown',
+            workSec: 45,
+            restSec: 0,
+            rounds: 1
+          }
+        },
+        {
+          id: 'ei-thu-6',
+          name: 'Cierre opcional (15 min)',
+          sets: '15 min marcha activa',
+          restLabel: 'Ritmo suave',
+          restSec: 0,
+          category: 'Recuperación activa',
+          isFinisher: true,
+          note: 'Marcha activa o caminata suave en casa para soltar piernas y recuperar.'
+        }
+      ]
+    },
+
+    5: {
+      dayIndex: 5,
+      dayName: 'Viernes',
+      shortTag: 'Sup B',
+      code: 'VIERNES',
+      title: 'Tren Superior B + Core',
+      muscles: 'Tren Superior · Brazos · Core · Remate HIIT',
+      badge: './assets/stickers/eileen/badge-core.png',
+      sticker: './assets/stickers/eileen-gym.gif',
+      banner: './assets/photos/banner-push.jpg',
+      tagline: 'Cierra la semana más fuerte, con super-core y remate bajo impacto.',
+      exercises: [
+        {
+          id: 'ei-fri-1',
+          name: 'Flexiones inclinadas',
+          sets: '4 × 8–12 reps',
+          restLabel: 'Descanso: 90s',
+          restSec: 90,
+          category: 'Progresión',
+          note: 'Intenta hacer 1 o 2 reps más que el martes manteniendo buena técnica.',
+          video: {
+            youtubeId: 'uCTbmCjiF7Y',
+            title: 'Claves para hacer Flexiones Inclinadas',
+            channel: 'Instituto de Entrenamiento Personal',
+            localFile: 'flexiones-inclinadas.mp4'
+          }
+        },
+        {
+          id: 'ei-fri-2',
+          name: 'Remo con mochila a dos manos',
+          sets: '4 × 12–15 reps',
+          restLabel: 'Descanso: 75s',
+          restSec: 75,
+          category: 'Espalda',
+          note: 'Torso inclinado, espalda recta, jala la mochila hacia el abdomen apretando espalda.'
+        },
+        {
+          id: 'ei-fri-3',
+          name: 'Curl de bíceps con mochila o botellones',
+          sets: '3 × 12–15 reps',
+          restLabel: 'Descanso: 60s',
+          restSec: 60,
+          category: 'Bíceps',
+          note: 'Codos pegados al cuerpo sin balancear la espalda.'
+        },
+        {
+          id: 'ei-fri-4',
+          name: 'Copa de tríceps sobre la cabeza (botella grande o mochila ligera)',
+          sets: '3 × 12–15 reps',
+          restLabel: 'Descanso: 60s',
+          restSec: 60,
+          category: 'Tríceps',
+          note: 'Codos fijos arriba, baja controlado detrás de la cabeza y extiende arriba.'
+        },
+        {
+          id: 'ei-fri-5',
+          name: 'Superserie rápida de Core (2 vueltas)',
+          sets: 'Plancha 30–40 seg + Dead Bug 10/lado',
+          restLabel: 'Descanso: 60s entre vueltas',
+          restSec: 60,
+          category: 'Core',
+          note: 'Plancha frontal isométrica (30–40 seg) seguida de Dead Bug (10 reps por lado). Descansa 60s entre vueltas.',
+          timerPreset: {
+            label: 'Plancha 35s',
+            mode: 'countdown',
+            workSec: 35,
+            restSec: 0,
+            rounds: 1
+          }
+        },
+        {
+          id: 'ei-fri-6',
+          name: 'Remate HIIT Bajo Impacto (12–15 min)',
+          sets: '3 rondas · 35s trabajo / 25s descanso · 2 min entre rondas',
+          restLabel: '2 min entre rondas',
+          restSec: 120,
+          category: 'HIIT Bajo Impacto',
+          isFinisher: true,
+          note: 'Mismo circuito del martes: (1) Sentadilla sin salto + paso lateral · (2) Escaladores lentos en silla/cama · (3) Golpes al aire rápidos · (4) Marcha rápida subiendo rodillas.',
+          timerPreset: {
+            label: 'HIIT Viernes (3 × 35s/25s)',
+            mode: 'hiit',
+            workSec: 35,
+            restSec: 25,
+            roundRestSec: 120,
+            rounds: 3,
+            exercises: EILEEN_HIIT_TUE_EXERCISES
+          }
+        }
+      ]
+    }
+  };
+
+  const EILEEN_HABITS_CONFIG = {
+    waterGoalMl: 2500,
+    waterMaxMl: 3000,
+    sleepItems: [
+      { id: 'hours', label: 'Dormir 7.5–8.5 horas' },
+      { id: 'stretch', label: '10 min de estiramientos post-entreno' }
+    ]
+  };
+
+  const EILEEN_CELEBRATION_MESSAGES = [
+    '¡Lo lograste, amor! Un paso más fuerte hoy.',
+    'Qué orgullo verte cumplir tu rutina con tanta constancia.',
+    'Fuerte, constante y hermosa. ¡Otro día ganado juntos!',
+    'Cada serie y cada minuto cuentan. Alejandro te aplaude hoy.',
+    'Brillaste en tu entreno de hoy. ¡A hidratarte y descansar rico!'
+  ];
   window.FitCouple.DATA = {
     DAYS_META,
     PPL_ROTATION,
     GOLDEN_RULES,
     WORKOUTS,
     HABITS_CONFIG,
-    CELEBRATION_MESSAGES
+    CELEBRATION_MESSAGES,
+    EILEEN_GUIDE,
+    EILEEN_DAYS,
+    EILEEN_HABITS_CONFIG,
+    EILEEN_CELEBRATION_MESSAGES,
+    EILEEN_HIIT_TUE_EXERCISES,
+    EILEEN_HIIT_WED_EXERCISES
   };
 })();

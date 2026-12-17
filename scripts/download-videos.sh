@@ -13,6 +13,12 @@ declare -A VIDEOS=(
   ["sentadilla-zercher.mp4"]="q0gg8u2jwFQ"
   ["peso-muerto-rumano.mp4"]="8qNrTuZ0rXM"
   ["sentadilla-bulgara.mp4"]="-3d_wieNNHA"
+  ["hip-thrust-cama.mp4"]="fECm0V7ePFk"
+  ["flexiones-inclinadas.mp4"]="uCTbmCjiF7Y"
+  ["dead-bug.mp4"]="BLuJ1J8A6mM"
+  ["bird-dog.mp4"]="xNictseidIE"
+  ["sentadilla-sumo.mp4"]="PFh39yoRSes"
+  ["wall-sit.mp4"]="LOOHr7p-_XQ"
 )
 
 for FILE in "${!VIDEOS[@]}"; do
@@ -22,12 +28,6 @@ for FILE in "${!VIDEOS[@]}"; do
     continue
   fi
   echo "[DESCARGANDO] $FILE..."
-  yt-dlp \
-    -f "bv*[height<=480][ext=mp4]+ba[ext=m4a]/b[height<=480][ext=mp4]/b[ext=mp4]" \
-    --merge-output-format mp4 \
-    --no-playlist \
-    -o "$TARGET" \
-    "https://www.youtube.com/watch?v=${VIDEOS[$FILE]}"
+  yt-dlp --js-runtimes node -f "18/b[height<=480][ext=mp4]/b[ext=mp4]/b" --no-playlist -o "$TARGET" "https://www.youtube.com/watch?v=${VIDEOS[$FILE]}"
 done
-
-echo "Listo. Verifica que cada archivo en assets/videos sea ligero antes de subirlo a GitHub."
+echo "Listo."
