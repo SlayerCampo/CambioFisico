@@ -273,6 +273,7 @@
     renderApp();
     syncMyPresence();
     if (Realtime) {
+      Realtime.pullProfiles();
       if (currentView === deviceOwner) {
         Realtime.consumePendingMessages(deviceOwner);
       } else {
@@ -423,16 +424,19 @@
     }
   }
 
-  function syncMyPresence() {
+  let lastLiveExerciseHint = '';
+
+  function syncMyPresence(hintOverride) {
+    if (typeof hintOverride === 'string') lastLiveExerciseHint = hintOverride;
     if (!Realtime) return;
     if (deviceOwner === 'alejandro' && currentView === 'alejandro') {
       const wId = getAleWorkoutId();
-      const title = wId ? DATA.WORKOUTS[wId].title : 'Día de Descanso';
-      Realtime.setPresence('alejandro', title);
+      const base = wId ? DATA.WORKOUTS[wId].title : 'Día de Descanso';
+      Realtime.setPresence('alejandro', lastLiveExerciseHint || base);
     } else if (deviceOwner === 'eileen' && currentView === 'eileen') {
       const w = getEileenWorkout();
-      const title = w ? w.title : 'Descanso Activo';
-      Realtime.setPresence('eileen', title);
+      const base = w ? w.title : 'Descanso Activo';
+      Realtime.setPresence('eileen', lastLiveExerciseHint || base);
     } else {
       Realtime.setPresence('menu', '');
     }
@@ -1383,21 +1387,31 @@
                 </button>`
               : ''
           }
-          ${readOnly ? (savedNote ? `<span class="note-readonly-pill">${icon('note', 14)} <span>${escapeHtml(savedNote)}</span></span>` : '') : `<button type="button" class="note-toggle-btn ${savedNote ? 'has-note' : ''}" data-toggle-note="${ex.id}">
+          ${readOnly ? '' : `<button type="button" class="note-toggle-btn ${savedNote ? 'has-note' : ''}" data-toggle-note="${ex.id}">
             ${icon('note', 14)} <span>${savedNote ? escapeHtml(savedNote) : 'Peso / nota'}</span>
           </button>`}
         </div>
 
-        ${readOnly ? '' : `<div class="ex-log-row ${isNoteOpen ? 'is-open' : ''}" data-note-row="${ex.id}">
-          <input
-            type="text"
-            class="ex-log-input"
-            data-note-input="${ex.id}"
-            value="${escapeHtml(savedNote)}"
-            placeholder="${currentView === 'eileen' ? 'Ej: mochila con 4 libros · 2 botellas 1.5L' : 'Ej: 45 lb c/lado · RIR 1'}"
-            autocomplete="off"
-          />
-        </div>`}
+        ${
+          readOnly
+            ? savedNote
+              ? `
+                <div class="note-readonly-card">
+                  <div class="note-readonly-head">${icon('note', 13)} <span>Anotación de ${currentView === 'eileen' ? 'Eileen' : 'Alejandro'}</span></div>
+                  <p class="note-readonly-text">${escapeHtml(savedNote)}</p>
+                </div>
+              `
+              : ''
+            : `<div class="ex-log-row ${isNoteOpen ? 'is-open' : ''}" data-note-row="${ex.id}">
+                <textarea
+                  rows="2"
+                  class="ex-log-input ex-log-textarea"
+                  data-note-input="${ex.id}"
+                  placeholder="${currentView === 'eileen' ? 'Ej: mochila con 4 libros · sensaciones del ejercicio' : 'Ej: peso usado · sensaciones · notas del ejercicio'}"
+                  autocomplete="off"
+                >${escapeHtml(savedNote)}</textarea>
+              </div>`
+        }
       </article>
     `;
   }
@@ -1790,6 +1804,11 @@
           }
         }
 
+        if (exObj && next > 0) {
+          const shortName = exObj.name.split('(')[0].trim().slice(0, 28);
+          syncMyPresence(shortName + ' · Serie ' + next + '/' + totalSets);
+        }
+
         // Start compact floating rest timer automatically between sets (without blocking the screen!)
         if (next > prev && next < totalSets) {
           const restSec = exObj && exObj.restSec > 0 ? exObj.restSec : 90;
@@ -1893,7 +1912,7 @@
         if (row) {
           row.classList.toggle('is-open', openNoteExerciseIds.has(exId));
           if (openNoteExerciseIds.has(exId)) {
-            const inp = row.querySelector('input');
+            const inp = row.querySelector('textarea, input');
             if (inp) inp.focus();
           }
         }
@@ -1901,7 +1920,7 @@
     });
 
     mainEl.querySelectorAll('[data-note-input]').forEach((input) => {
-      input.addEventListener('input', () => {
+      const persistNote = () => {
         if (readOnly) return;
         const exId = input.getAttribute('data-note-input');
         const val = input.value.trim();
@@ -1917,6 +1936,12 @@
           const span = toggleBtn.querySelector('span');
           if (span) span.textContent = val || 'Peso / nota';
         }
+      };
+      input.addEventListener('input', persistNote);
+      input.addEventListener('change', persistNote);
+      input.addEventListener('blur', () => {
+        persistNote();
+        if (Realtime && Realtime.flushPendingPushes) Realtime.flushPendingPushes();
       });
     });
 
@@ -2643,20 +2668,69 @@
     Realtime.configure({
       onProfilesSynced(map) {
         let changed = false;
+        const localTheme = state.theme || 'light';
+
         if (map.alejandro) {
-          const mergedAle = Realtime.mergeProfileState(state, map.alejandro);
-          Object.assign(state, mergedAle);
-          origSaveAle(state);
+          if (deviceOwner === 'eileen') {
+            // Partner profile (read-only on Eileen's phone): cloud is 100% authoritative!
+            const freshAle = {
+              cycleStartMonday: state.cycleStartMonday,
+              manualWeek: null,
+              goldenRulesOpen: false,
+              completedDays: {},
+              dailyLogs: {},
+              exerciseNotes: {},
+              eileenCheers: { count: 0, lastDate: null },
+              ...map.alejandro,
+              theme: localTheme
+            };
+            Object.keys(state).forEach((k) => delete state[k]);
+            Object.assign(state, freshAle);
+            origSaveAle(state);
+          } else {
+            const mergedAle = Realtime.mergeProfileState(state, map.alejandro);
+            mergedAle.theme = localTheme;
+            Object.assign(state, mergedAle);
+            origSaveAle(state);
+            if (deviceOwner === 'alejandro' && Realtime.hasLocalDiffFromCloud(state, map.alejandro)) {
+              Realtime.schedulePushProfile('alejandro', state);
+            }
+          }
           changed = true;
         }
+
         if (map.eileen) {
-          const mergedEi = Realtime.mergeProfileState(eileenState, map.eileen);
-          Object.assign(eileenState, mergedEi);
-          origSaveEi(eileenState);
+          if (deviceOwner === 'alejandro') {
+            // Partner profile (read-only on Alejandro's phone): cloud is 100% authoritative!
+            const freshEi = {
+              guideOpen: false,
+              completedDays: {},
+              dailyLogs: {},
+              exerciseNotes: {},
+              backpackNote: '',
+              ...map.eileen
+            };
+            Object.keys(eileenState).forEach((k) => delete eileenState[k]);
+            Object.assign(eileenState, freshEi);
+            origSaveEi(eileenState);
+          } else {
+            const mergedEi = Realtime.mergeProfileState(eileenState, map.eileen);
+            Object.assign(eileenState, mergedEi);
+            origSaveEi(eileenState);
+            if (deviceOwner === 'eileen' && Realtime.hasLocalDiffFromCloud(eileenState, map.eileen)) {
+              Realtime.schedulePushProfile('eileen', eileenState);
+            }
+          }
           changed = true;
         }
+
         if (changed) {
-          renderApp();
+          // Do not clobber an open note textarea if the user is actively typing!
+          const activeEl = document.activeElement;
+          const isTypingNote = activeEl && (activeEl.matches('[data-note-input]') || activeEl.id === 'eileen-backpack-input');
+          if (!isTypingNote) {
+            renderApp();
+          }
           if (weeklyReportModal && weeklyReportModal.classList.contains('is-open')) {
             renderWeeklyReportModalContent();
           }

@@ -11,6 +11,7 @@
   let pendingCounts = { alejandro: 0, eileen: 0 };
   let seenBroadcastIds = new Set();
   let pushTimers = {};
+  let pendingPushPayloads = {};
   let chimeCtx = null;
 
   const clientId = 'dev_' + Math.random().toString(36).slice(2, 10);
@@ -218,10 +219,33 @@
 
   function schedulePushProfile(profileId, stateObj) {
     if (isLocalFile()) return;
+    pendingPushPayloads[profileId] = stateObj;
     clearTimeout(pushTimers[profileId]);
     pushTimers[profileId] = setTimeout(() => {
-      pushProfileNow(profileId, stateObj);
-    }, 650);
+      const latest = pendingPushPayloads[profileId] || stateObj;
+      delete pendingPushPayloads[profileId];
+      pushProfileNow(profileId, latest);
+    }, 550);
+  }
+
+  function flushPendingPushes() {
+    for (const [profileId, payload] of Object.entries(pendingPushPayloads)) {
+      clearTimeout(pushTimers[profileId]);
+      delete pendingPushPayloads[profileId];
+      pushProfileNow(profileId, payload);
+    }
+  }
+
+  function hasLocalDiffFromCloud(localObj, cloudObj) {
+    try {
+      const a = { ...(localObj || {}) };
+      const b = { ...(cloudObj || {}) };
+      delete a.theme;
+      delete b.theme;
+      return JSON.stringify(a) !== JSON.stringify(b);
+    } catch (_) {
+      return false;
+    }
   }
 
   async function pushProfileNow(profileId, stateObj) {
@@ -507,6 +531,7 @@
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
+      flushPendingPushes();
       if (channel && channelReady) channel.untrack().catch(() => {});
     } else {
       triggerSilentWakeSync();
@@ -522,6 +547,7 @@
   });
 
   window.addEventListener('pagehide', () => {
+    flushPendingPushes();
     if (channel && channelReady) channel.untrack().catch(() => {});
   });
 
@@ -543,6 +569,8 @@
     refreshPendingCounts,
     mergeProfileState,
     schedulePushProfile,
+    flushPendingPushes,
+    hasLocalDiffFromCloud,
     setPresence,
     sendLoveMessage,
     ackMessage,

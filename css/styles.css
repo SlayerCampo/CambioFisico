@@ -3196,3 +3196,55 @@ button.ex-rest-pill:active {
 
 .mcal-detail-date { font-weight: 800; color: var(--text-primary); }
 .mcal-detail-line { color: var(--text-secondary); }
+
+/* Improved Full-Width Read-Only Partner Notes & Multi-Line Textarea */
+.note-toggle-btn {
+  max-width: 100%;
+}
+
+.note-toggle-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 210px;
+}
+
+.ex-log-textarea {
+  resize: vertical;
+  min-height: 62px;
+  line-height: 1.42;
+  font-family: inherit;
+}
+
+.note-readonly-card {
+  margin-top: 9px;
+  margin-left: 36px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--peach-bg);
+  border: 1.5px solid var(--peach-border);
+  color: var(--text-primary);
+}
+
+.note-readonly-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: var(--peach-text);
+  margin-bottom: 3px;
+}
+
+.note-readonly-text {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.44;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+@media (max-width: 390px) {
+  .note-readonly-card { margin-left: 0; }
+}
