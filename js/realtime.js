@@ -142,9 +142,12 @@
   }
 
   async function unlockWithPassword(password) {
-    const res = await fetch('/api/unlock', {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/unlock`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: SUPABASE_PUBLISHABLE_KEY
+      },
       body: JSON.stringify({ password })
     });
 
