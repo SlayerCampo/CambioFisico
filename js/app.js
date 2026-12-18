@@ -228,6 +228,23 @@
     }
   }
 
+  function isViewingPartnerReadOnly() {
+    return Boolean(
+      deviceOwner &&
+      (currentView === 'alejandro' || currentView === 'eileen') &&
+      currentView !== deviceOwner
+    );
+  }
+
+  function renderReadOnlyBanner(ownerName) {
+    return `
+      <div class="readonly-banner" role="note">
+        ${icon('shield', 16)}
+        <span><strong>Modo solo lectura</strong> · Estás viendo la rutina de ${ownerName}; no se pueden marcar ejercicios ni editar notas por accidente.</span>
+      </div>
+    `;
+  }
+
   const origSaveAle = Storage.saveState;
   const origSaveEi = Storage.saveEileenState;
   Storage.saveState = (obj) => {
@@ -465,6 +482,7 @@
   function navigateTo(view) {
     currentView = view;
     resetConfirmPending = false;
+    openNoteExerciseIds.clear();
     window.scrollTo(0, 0);
     renderTimerPresets();
     renderApp();
@@ -715,6 +733,7 @@
   // ==========================================================================
 
   function renderAlejandroView() {
+    const readOnly = isViewingPartnerReadOnly();
     const dayLog = Storage.ensureDayLog(state, todayKey);
     const activeWorkoutId = getAleWorkoutId();
     const workout = activeWorkoutId ? DATA.WORKOUTS[activeWorkoutId] : null;
@@ -865,9 +884,16 @@
           <span class="section-subtitle">${workout.exercises.length} bloques</span>
         </div>
         <div class="exercise-list">
-          ${workout.exercises.map((ex, idx) => renderExerciseCard(ex, idx, dayLog, state.exerciseNotes)).join('')}
+          ${workout.exercises.map((ex, idx) => renderExerciseCard(ex, idx, dayLog, state.exerciseNotes, readOnly)).join('')}
         </div>
 
+        ${readOnly ? `
+          <section class="finish-panel is-readonly">
+            <div class="finish-readonly-status ${isTodayCompleted ? 'is-done' : ''}">
+              ${isTodayCompleted ? `${icon('check', 17)} <span>Alejandro ya completó su entreno de hoy · Racha: ${streak} ${streak === 1 ? 'día' : 'días'}</span>` : `${icon('shield', 15)} <span>Racha actual de Alejandro: ${streak} ${streak === 1 ? 'día' : 'días'} · Total: ${totalWorkouts}</span>`}
+            </div>
+          </section>
+        ` : `
         <section class="finish-panel">
           <button type="button" class="finish-btn ${isTodayCompleted ? 'is-already-done' : ''}" id="finish-day-btn">
             ${
@@ -882,11 +908,11 @@
               ${icon('rotateCcw', 13)} <span>${resetConfirmPending ? '¿Confirmar reinicio?' : 'Reiniciar día'}</span>
             </button>
           </div>
-        </section>
+        </section>`}
       `;
     }
 
-    return renderPartnerLiveBanner('eileen') + progressHtml + rulesHtml + scheduleHtml + routineHtml + renderWeeklyHistory(state, weekDates, totalWorkouts) + renderAleHabits(dayLog);
+    return (readOnly ? renderReadOnlyBanner('Alejandro') : '') + renderPartnerLiveBanner('eileen') + progressHtml + rulesHtml + scheduleHtml + routineHtml + renderWeeklyHistory(state, weekDates, totalWorkouts) + renderAleHabits(dayLog, readOnly);
   }
 
   function renderAleRestCard() {
@@ -919,6 +945,7 @@
   // ==========================================================================
 
   function renderEileenView() {
+    const readOnly = isViewingPartnerReadOnly();
     const dayLog = Storage.ensureEileenDayLog(eileenState, todayKey);
     const workout = getEileenWorkout();
     const isTodayCompleted = Boolean(eileenState.completedDays[todayKey]);
@@ -1047,9 +1074,16 @@
           <span class="section-subtitle">${workout.exercises.length} bloques</span>
         </div>
         <div class="exercise-list">
-          ${workout.exercises.map((ex, idx) => renderExerciseCard(ex, idx, dayLog, eileenState.exerciseNotes)).join('')}
+          ${workout.exercises.map((ex, idx) => renderExerciseCard(ex, idx, dayLog, eileenState.exerciseNotes, readOnly)).join('')}
         </div>
 
+        ${readOnly ? `
+          <section class="finish-panel is-readonly">
+            <div class="finish-readonly-status ${isTodayCompleted ? 'is-done' : ''}">
+              ${isTodayCompleted ? `${icon('check', 17)} <span>Eileen ya completó su entreno de hoy · Racha: ${streak} ${streak === 1 ? 'día' : 'días'}</span>` : `${icon('shield', 15)} <span>Racha actual de Eileen: ${streak} ${streak === 1 ? 'día' : 'días'} · Total: ${totalWorkouts}</span>`}
+            </div>
+          </section>
+        ` : `
         <section class="finish-panel">
           <button type="button" class="finish-btn ${isTodayCompleted ? 'is-already-done' : ''}" id="finish-day-btn">
             ${
@@ -1064,11 +1098,11 @@
               ${icon('rotateCcw', 13)} <span>${resetConfirmPending ? '¿Confirmar reinicio?' : 'Reiniciar día'}</span>
             </button>
           </div>
-        </section>
+        </section>`}
       `;
     }
 
-    return renderPartnerLiveBanner('alejandro') + progressHtml + guideHtml + fixedScheduleHtml + routineHtml + renderWeeklyHistory(eileenState, weekDates, totalWorkouts) + renderEileenHabits(dayLog);
+    return (readOnly ? renderReadOnlyBanner('Eileen') : '') + renderPartnerLiveBanner('alejandro') + progressHtml + guideHtml + fixedScheduleHtml + routineHtml + renderWeeklyHistory(eileenState, weekDates, totalWorkouts) + renderEileenHabits(dayLog, readOnly);
   }
 
   function renderEileenRestCard() {
@@ -1105,10 +1139,10 @@
   // SHARED COMPONENTS (Exercise Card, Weekly History, Habits)
   // ==========================================================================
 
-  function renderExerciseCard(ex, idx, dayLog, notesMap) {
+  function renderExerciseCard(ex, idx, dayLog, notesMap, readOnly = false) {
     const isChecked = Boolean(dayLog.checked[ex.id]);
     const savedNote = notesMap[ex.id] || '';
-    const isNoteOpen = openNoteExerciseIds.has(ex.id);
+    const isNoteOpen = !readOnly && openNoteExerciseIds.has(ex.id);
     const num = String(idx + 1).padStart(2, '0');
 
     const restPillHtml = ex.restLabel
@@ -1122,7 +1156,7 @@
     return `
       <article class="exercise-card ${isChecked ? 'is-checked' : ''} ${ex.isFinisher ? 'is-finisher' : ''}" data-ex-card="${ex.id}">
         <div class="ex-top">
-          <button type="button" class="ex-check-btn" data-toggle-ex="${ex.id}" aria-pressed="${isChecked}" aria-label="Marcar ${escapeHtml(ex.name)}">
+          <button type="button" class="ex-check-btn ${readOnly ? 'is-readonly' : ''}" data-toggle-ex="${ex.id}" aria-pressed="${isChecked}" ${readOnly ? 'disabled aria-disabled="true"' : ''} aria-label="Marcar ${escapeHtml(ex.name)}">
             <span class="ex-check-box">${icon('check', 16)}</span>
           </button>
 
@@ -1160,12 +1194,12 @@
                 </button>`
               : ''
           }
-          <button type="button" class="note-toggle-btn ${savedNote ? 'has-note' : ''}" data-toggle-note="${ex.id}">
+          ${readOnly ? (savedNote ? `<span class="note-readonly-pill">${icon('note', 14)} <span>${escapeHtml(savedNote)}</span></span>` : '') : `<button type="button" class="note-toggle-btn ${savedNote ? 'has-note' : ''}" data-toggle-note="${ex.id}">
             ${icon('note', 14)} <span>${savedNote ? escapeHtml(savedNote) : 'Peso / nota'}</span>
-          </button>
+          </button>`}
         </div>
 
-        <div class="ex-log-row ${isNoteOpen ? 'is-open' : ''}" data-note-row="${ex.id}">
+        ${readOnly ? '' : `<div class="ex-log-row ${isNoteOpen ? 'is-open' : ''}" data-note-row="${ex.id}">
           <input
             type="text"
             class="ex-log-input"
@@ -1174,7 +1208,7 @@
             placeholder="${currentView === 'eileen' ? 'Ej: mochila con 4 libros · 2 botellas 1.5L' : 'Ej: 45 lb c/lado · RIR 1'}"
             autocomplete="off"
           />
-        </div>
+        </div>`}
       </article>
     `;
   }
@@ -1209,7 +1243,7 @@
     `;
   }
 
-  function renderAleHabits(dayLog) {
+  function renderAleHabits(dayLog, readOnly = false) {
     const cfg = DATA.HABITS_CONFIG;
     const liters = (dayLog.waterMl / 1000).toFixed(2);
     const waterPct = Math.min(100, Math.round((dayLog.waterMl / cfg.waterMaxMl) * 100));
@@ -1233,11 +1267,11 @@
             <span class="habit-badge tabular ${waterGoalHit ? 'is-goal' : ''}">${liters} L / 4.0 L</span>
           </div>
           <div class="water-bar-wrap"><div class="water-bar-fill" style="width:${waterPct}%"></div><div class="water-goal-marker"></div></div>
-          <div class="water-controls">
+          ${readOnly ? '' : `<div class="water-controls">
             <button type="button" class="water-btn is-minus" data-water="-250" aria-label="Restar 250 ml">${icon('minus', 16)}</button>
             <button type="button" class="water-btn" data-water="250">${icon('plus', 15)} <span>250 ml</span></button>
             <button type="button" class="water-btn" data-water="500">${icon('plus', 15)} <span>500 ml</span></button>
-          </div>
+          </div>`}
           <div class="water-tip">${icon('info', 15)} <span>Si sudaste fuerte con el saco o la cuerda, agrega electrolitos o una pizca de sal marina a tu vaso.</span></div>
         </article>
 
@@ -1253,7 +1287,7 @@
             ${cfg.sleepItems
               .map((it) => {
                 const checked = Boolean(dayLog.sleep[it.id]);
-                return `<button type="button" class="check-row ${checked ? 'is-checked' : ''}" data-sleep="${it.id}" aria-pressed="${checked}"><span class="mini-box">${icon('check', 13)}</span><span class="check-text">${it.label}</span></button>`;
+                return `<button type="button" class="check-row ${checked ? 'is-checked' : ''} ${readOnly ? 'is-readonly' : ''}" data-sleep="${it.id}" aria-pressed="${checked}" ${readOnly ? 'disabled' : ''}><span class="mini-box">${icon('check', 13)}</span><span class="check-text">${it.label}</span></button>`;
               })
               .join('')}
           </div>
@@ -1271,7 +1305,7 @@
             ${cfg.kegelItems
               .map((it) => {
                 const checked = Boolean(dayLog.kegel[it.id]);
-                return `<button type="button" class="check-row ${checked ? 'is-checked' : ''}" data-kegel="${it.id}" aria-pressed="${checked}"><span class="mini-box">${icon('check', 13)}</span><span class="check-text">${it.label}</span></button>`;
+                return `<button type="button" class="check-row ${checked ? 'is-checked' : ''} ${readOnly ? 'is-readonly' : ''}" data-kegel="${it.id}" aria-pressed="${checked}" ${readOnly ? 'disabled' : ''}><span class="mini-box">${icon('check', 13)}</span><span class="check-text">${it.label}</span></button>`;
               })
               .join('')}
           </div>
@@ -1286,7 +1320,7 @@
             <span class="habit-badge tabular ${neckWeekCount >= cfg.neckInfo.weeklyGoal ? 'is-goal' : ''}">${neckWeekCount} / ${cfg.neckInfo.weeklyGoal} sem</span>
           </div>
           <div class="checklist">
-            <button type="button" class="check-row ${dayLog.neckDone ? 'is-checked' : ''}" id="toggle-neck-btn" aria-pressed="${dayLog.neckDone}">
+            <button type="button" class="check-row ${dayLog.neckDone ? 'is-checked' : ''} ${readOnly ? 'is-readonly' : ''}" id="toggle-neck-btn" aria-pressed="${dayLog.neckDone}" ${readOnly ? 'disabled' : ''}>
               <span class="mini-box">${icon('check', 13)}</span>
               <span class="check-text">${cfg.neckInfo.description}</span>
             </button>
@@ -1296,7 +1330,7 @@
     `;
   }
 
-  function renderEileenHabits(dayLog) {
+  function renderEileenHabits(dayLog, readOnly = false) {
     const cfg = DATA.EILEEN_HABITS_CONFIG;
     const liters = (dayLog.waterMl / 1000).toFixed(2);
     const waterPct = Math.min(100, Math.round((dayLog.waterMl / cfg.waterMaxMl) * 100));
@@ -1318,11 +1352,11 @@
             <span class="habit-badge tabular ${waterGoalHit ? 'is-goal' : ''}">${liters} L / 3.0 L</span>
           </div>
           <div class="water-bar-wrap"><div class="water-bar-fill" style="width:${waterPct}%"></div><div class="water-goal-marker-eileen" title="Meta mínima 2.5 L"></div></div>
-          <div class="water-controls">
+          ${readOnly ? '' : `<div class="water-controls">
             <button type="button" class="water-btn is-minus" data-water="-250" aria-label="Restar 250 ml">${icon('minus', 16)}</button>
             <button type="button" class="water-btn" data-water="250">${icon('plus', 15)} <span>250 ml</span></button>
             <button type="button" class="water-btn" data-water="500">${icon('plus', 15)} <span>500 ml</span></button>
-          </div>
+          </div>`}
         </article>
 
         <article class="habit-card">
@@ -1337,7 +1371,7 @@
             ${cfg.sleepItems
               .map((it) => {
                 const checked = Boolean(dayLog.sleep[it.id]);
-                return `<button type="button" class="check-row ${checked ? 'is-checked' : ''}" data-sleep="${it.id}" aria-pressed="${checked}"><span class="mini-box">${icon('check', 13)}</span><span class="check-text">${it.label}</span></button>`;
+                return `<button type="button" class="check-row ${checked ? 'is-checked' : ''} ${readOnly ? 'is-readonly' : ''}" data-sleep="${it.id}" aria-pressed="${checked}" ${readOnly ? 'disabled' : ''}><span class="mini-box">${icon('check', 13)}</span><span class="check-text">${it.label}</span></button>`;
               })
               .join('')}
           </div>
@@ -1350,14 +1384,14 @@
               <div><h4 class="habit-title">Peso en Mochila (Esta semana)</h4><div class="habit-sub">Anota cuántos libros o botellas usas para subir poco a poco</div></div>
             </div>
           </div>
-          <input
+          ${readOnly ? `<div class="backpack-readonly-box">${eileenState.backpackNote ? escapeHtml(eileenState.backpackNote) : 'Sin nota anotada esta semana.'}</div>` : `<input
             type="text"
             id="eileen-backpack-input"
             class="backpack-input"
             value="${escapeHtml(eileenState.backpackNote)}"
             placeholder="Ej: 4 libros grandes + 2 botellas de 1.5 L (~6 kg)"
             autocomplete="off"
-          />
+          />`}
         </article>
       </section>
     `;
@@ -1380,6 +1414,7 @@
 
   function bindDynamicEvents() {
     const isEileen = currentView === 'eileen';
+    const readOnly = isViewingPartnerReadOnly();
 
     // Home Menu Profile Cards & Device Owner Switch
     mainEl.querySelectorAll('[data-choose-profile]').forEach((btn) => {
@@ -1415,9 +1450,16 @@
     const rulesBtn = document.getElementById('toggle-golden-rules');
     if (rulesBtn) {
       rulesBtn.addEventListener('click', () => {
+        const card = document.getElementById('golden-rules-card');
+        if (readOnly) {
+          const next = !card.classList.contains('is-open');
+          card.classList.toggle('is-open', next);
+          rulesBtn.setAttribute('aria-expanded', String(next));
+          return;
+        }
         state.goldenRulesOpen = !state.goldenRulesOpen;
         Storage.saveState(state);
-        document.getElementById('golden-rules-card').classList.toggle('is-open', state.goldenRulesOpen);
+        card.classList.toggle('is-open', state.goldenRulesOpen);
         rulesBtn.setAttribute('aria-expanded', String(state.goldenRulesOpen));
       });
     }
@@ -1426,9 +1468,16 @@
     const guideBtn = document.getElementById('toggle-eileen-guide');
     if (guideBtn) {
       guideBtn.addEventListener('click', () => {
+        const card = document.getElementById('eileen-guide-card');
+        if (readOnly) {
+          const next = !card.classList.contains('is-open');
+          card.classList.toggle('is-open', next);
+          guideBtn.setAttribute('aria-expanded', String(next));
+          return;
+        }
         eileenState.guideOpen = !eileenState.guideOpen;
         Storage.saveEileenState(eileenState);
-        document.getElementById('eileen-guide-card').classList.toggle('is-open', eileenState.guideOpen);
+        card.classList.toggle('is-open', eileenState.guideOpen);
         guideBtn.setAttribute('aria-expanded', String(eileenState.guideOpen));
       });
     }
@@ -1449,8 +1498,10 @@
         const w = Number(btn.getAttribute('data-week'));
         selectedWeek = w;
         manualWorkoutOverride = null;
-        Storage.setActiveWeek(state, w);
-        showToast(`Ciclo actualizado a Semana ${w}`);
+        if (!readOnly) {
+          Storage.setActiveWeek(state, w);
+          showToast(`Ciclo actualizado a Semana ${w}`);
+        }
         renderApp();
       });
     });
@@ -1489,6 +1540,7 @@
     // Shared Exercise Check Toggle (routes strictly to active profile storage)
     mainEl.querySelectorAll('[data-toggle-ex]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (readOnly) return;
         const exId = btn.getAttribute('data-toggle-ex');
         if (isEileen) {
           const log = Storage.ensureEileenDayLog(eileenState, todayKey);
@@ -1553,6 +1605,7 @@
     // Exercise Notes Toggle & Save
     mainEl.querySelectorAll('[data-toggle-note]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (readOnly) return;
         const exId = btn.getAttribute('data-toggle-note');
         if (openNoteExerciseIds.has(exId)) openNoteExerciseIds.delete(exId);
         else openNoteExerciseIds.add(exId);
@@ -1569,6 +1622,7 @@
 
     mainEl.querySelectorAll('[data-note-input]').forEach((input) => {
       input.addEventListener('input', () => {
+        if (readOnly) return;
         const exId = input.getAttribute('data-note-input');
         const val = input.value.trim();
         const targetState = isEileen ? eileenState : state;
@@ -1590,6 +1644,7 @@
     const finishBtn = document.getElementById('finish-day-btn');
     if (finishBtn) {
       finishBtn.addEventListener('click', () => {
+        if (readOnly) return;
         if (isEileen) {
           const workout = getEileenWorkout() || DATA.EILEEN_DAYS[1];
           const log = Storage.ensureEileenDayLog(eileenState, todayKey);
@@ -1626,6 +1681,7 @@
     const resetBtn = document.getElementById('reset-day-btn');
     if (resetBtn) {
       resetBtn.addEventListener('click', () => {
+        if (readOnly) return;
         if (!resetConfirmPending) {
           resetConfirmPending = true;
           resetBtn.querySelector('span').textContent = '¿Seguro? Toca otra vez';
@@ -1658,6 +1714,7 @@
     // Water Tracker (isolated per profile)
     mainEl.querySelectorAll('[data-water]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (readOnly) return;
         const delta = Number(btn.getAttribute('data-water'));
         if (isEileen) {
           const log = Storage.ensureEileenDayLog(eileenState, todayKey);
@@ -1685,6 +1742,7 @@
     // Sleep Checklist (isolated per profile)
     mainEl.querySelectorAll('[data-sleep]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (readOnly) return;
         const id = btn.getAttribute('data-sleep');
         if (isEileen) {
           const log = Storage.ensureEileenDayLog(eileenState, todayKey);
@@ -1702,6 +1760,7 @@
     // Alejandro Kegel & Neck
     mainEl.querySelectorAll('[data-kegel]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (readOnly) return;
         const id = btn.getAttribute('data-kegel');
         const log = Storage.ensureDayLog(state, todayKey);
         log.kegel[id] = !log.kegel[id];
@@ -1713,6 +1772,7 @@
     const neckBtn = document.getElementById('toggle-neck-btn');
     if (neckBtn) {
       neckBtn.addEventListener('click', () => {
+        if (readOnly) return;
         const log = Storage.ensureDayLog(state, todayKey);
         log.neckDone = !log.neckDone;
         Storage.saveState(state);
@@ -1724,6 +1784,7 @@
     const backpackInput = document.getElementById('eileen-backpack-input');
     if (backpackInput) {
       backpackInput.addEventListener('input', () => {
+        if (readOnly) return;
         eileenState.backpackNote = backpackInput.value;
         Storage.saveEileenState(eileenState);
       });
