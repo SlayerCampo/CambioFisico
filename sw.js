@@ -1,10 +1,9 @@
-const SHELL_CACHE = 'fitcouple-shell-v6';
+const SHELL_CACHE = 'fitcouple-shell-v7';
 const VIDEO_CACHE = 'fitcouple-videos-v1';
 const FONT_CACHE = 'fitcouple-fonts-v1';
 
 const SHELL_ASSETS = [
   './',
-  './index.html',
   './manifest.json',
   './css/styles.css',
   './js/icons.js',
@@ -66,6 +65,17 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
+async function cleanNonRedirectedResponse(res) {
+  if (!res || !res.redirected) return res;
+  const body = await res.arrayBuffer();
+  const headers = new Headers(res.headers);
+  return new Response(body, {
+    status: res.status,
+    statusText: res.statusText,
+    headers
+  });
+}
+
 async function handleVideoRequest(request) {
   const url = new URL(request.url);
   const cacheKey = new Request(url.origin + url.pathname);
@@ -126,7 +136,38 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Google Fonts runtime cache
+  // 2. Navigation requests (including legacy /index.html PWA shortcuts):
+  // Always serve clean non-redirected "./" shell to prevent Cloudflare 308 ERR_FAILED!
+  if (req.mode === 'navigate' && url.origin === self.location.origin) {
+    event.respondWith(
+      caches.open(SHELL_CACHE).then(async (cache) => {
+        const rootUrl = new URL('./', self.registration.scope).href;
+        const cached = await cache.match(rootUrl);
+        const networkFetch = fetch(rootUrl, { cache: 'no-cache' })
+          .then(async (fresh) => {
+            if (fresh && fresh.ok && fresh.status === 200) {
+              const clean = await cleanNonRedirectedResponse(fresh);
+              cache.put(rootUrl, clean.clone());
+              return clean;
+            }
+            return null;
+          })
+          .catch(() => null);
+
+        if (cached && !cached.redirected) {
+          event.waitUntil(networkFetch);
+          return cached;
+        }
+        const fresh = await networkFetch;
+        if (fresh) return fresh;
+        if (cached) return cleanNonRedirectedResponse(cached);
+        return new Response('Sin conexión', { status: 503 });
+      })
+    );
+    return;
+  }
+
+  // 3. Google Fonts runtime cache
   if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
     event.respondWith(
       caches.open(FONT_CACHE).then(async (cache) => {
@@ -144,32 +185,27 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Same-origin app shell & assets: Stale-While-Revalidate (instant offline boot!)
+  // 4. Same-origin static assets: Stale-While-Revalidate (never store redirected responses)
   if (url.origin === self.location.origin) {
     event.respondWith(
       caches.open(SHELL_CACHE).then(async (cache) => {
         const cached = await cache.match(req, { ignoreSearch: true });
         const networkFetch = fetch(req)
           .then((fresh) => {
-            if (fresh && fresh.ok && fresh.status === 200) {
+            if (fresh && fresh.ok && fresh.status === 200 && !fresh.redirected) {
               cache.put(req, fresh.clone());
             }
             return fresh;
           })
           .catch(() => null);
 
-        if (cached) {
+        if (cached && !cached.redirected) {
           event.waitUntil(networkFetch);
           return cached;
         }
 
         const fresh = await networkFetch;
         if (fresh) return fresh;
-
-        if (req.mode === 'navigate') {
-          const fallback = await cache.match('./index.html');
-          if (fallback) return fallback;
-        }
         return new Response('Sin conexión', { status: 503 });
       })
     );
