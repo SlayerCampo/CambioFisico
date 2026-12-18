@@ -167,17 +167,18 @@
   const lockInputEl = document.getElementById('lock-password-input');
   const lockErrorEl = document.getElementById('lock-error');
   const lockSubmitBtn = document.getElementById('lock-submit-btn');
-  const loveOverlayEl = document.getElementById('love-overlay');
-  const loveOverlayFromEl = document.getElementById('love-overlay-from');
-  const loveOverlayTextEl = document.getElementById('love-overlay-text');
+  const loveOverlayStackEl = document.getElementById('love-overlay-stack');
   const openMessageBtn = document.getElementById('open-message-btn');
   const messageModal = document.getElementById('message-modal');
   const messageFormEl = document.getElementById('message-form');
   const messageInputEl = document.getElementById('message-text-input');
   const messageSendBtn = document.getElementById('message-send-btn');
 
-  let loveOverlayTimer = null;
+  let loveBatchTimer = null;
+  let isBatchShowing = false;
+  let pendingOverlayQueue = [];
   let partnerPresence = { alejandro: null, eileen: null };
+  let pendingMsgCounts = { alejandro: 0, eileen: 0 };
 
   const origSaveAle = Storage.saveState;
   const origSaveEi = Storage.saveEileenState;
@@ -190,16 +191,97 @@
     if (Realtime) Realtime.schedulePushProfile('eileen', obj);
   };
 
-  function showLoveOverlay(payload) {
-    if (!payload || !payload.body) return;
-    const senderName = payload.sender === 'eileen' ? 'Eileen' : 'Alejandro';
-    loveOverlayFromEl.textContent = 'Mensaje de ' + senderName;
-    loveOverlayTextEl.textContent = payload.body;
-    loveOverlayEl.classList.add('is-visible');
-    clearTimeout(loveOverlayTimer);
-    loveOverlayTimer = setTimeout(() => {
-      loveOverlayEl.classList.remove('is-visible');
-    }, 5200);
+  function formatShortTime(isoStr) {
+    if (!isoStr) return 'ahora';
+    try {
+      const d = new Date(isoStr);
+      if (Number.isNaN(d.getTime())) return 'ahora';
+      return d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+    } catch (_) {
+      return 'ahora';
+    }
+  }
+
+  function buildLoveCardEl(msg, delayMs) {
+    const senderName = msg.sender === 'eileen' ? 'Eileen' : 'Alejandro';
+    const card = document.createElement('div');
+    card.className = 'love-toast-card';
+    card.style.animationDelay = delayMs + 'ms';
+    card.innerHTML =
+      '<img src="./assets/stickers/badge-heart.png" alt="" class="love-overlay-ico" />' +
+      '<div class="love-overlay-body">' +
+        '<div class="love-toast-head">' +
+          '<span class="love-overlay-from">Mensaje de ' + senderName + '</span>' +
+          '<span class="love-toast-time">' + formatShortTime(msg.created_at || msg.createdAt) + '</span>' +
+        '</div>' +
+        '<div class="love-overlay-text">' + escapeHtml(msg.body) + '</div>' +
+      '</div>';
+    return card;
+  }
+
+  function dismissCurrentLoveBatch() {
+    clearTimeout(loveBatchTimer);
+    loveBatchTimer = null;
+    if (!loveOverlayStackEl) return;
+    loveOverlayStackEl.querySelectorAll('.love-toast-card').forEach((el) => el.classList.add('is-leaving'));
+    setTimeout(() => {
+      loveOverlayStackEl.innerHTML = '';
+      loveOverlayStackEl.classList.remove('has-items');
+      isBatchShowing = false;
+      if (pendingOverlayQueue.length > 0) {
+        showNextLoveBatch();
+      }
+    }, 230);
+  }
+
+  function showNextLoveBatch() {
+    if (isBatchShowing || pendingOverlayQueue.length === 0 || !loveOverlayStackEl) return;
+    isBatchShowing = true;
+    loveOverlayStackEl.innerHTML = '';
+    loveOverlayStackEl.classList.add('has-items');
+
+    const maxHeight = Math.max(240, Math.floor(window.innerHeight * 0.72));
+    const batchCards = [];
+
+    while (pendingOverlayQueue.length > 0) {
+      const nextMsg = pendingOverlayQueue.shift();
+      const cardEl = buildLoveCardEl(nextMsg, batchCards.length * 90);
+      loveOverlayStackEl.appendChild(cardEl);
+
+      const totalHeight = loveOverlayStackEl.getBoundingClientRect().height;
+      // If this card would exceed available screen space (and we already have >= 1 visible), defer to next tanda
+      if (batchCards.length > 0 && totalHeight > maxHeight) {
+        loveOverlayStackEl.removeChild(cardEl);
+        pendingOverlayQueue.unshift(nextMsg);
+        break;
+      }
+      batchCards.push(cardEl);
+    }
+
+    if (pendingOverlayQueue.length > 0) {
+      const rem = pendingOverlayQueue.length;
+      const footer = document.createElement('button');
+      footer.type = 'button';
+      footer.className = 'love-batch-footer';
+      footer.textContent = '+' + rem + (rem === 1 ? ' mensaje más' : ' mensajes más') + ' en la siguiente tanda · Toca para continuar';
+      loveOverlayStackEl.appendChild(footer);
+    }
+
+    if (Realtime) Realtime.playLoveChime();
+
+    const stayMs = Math.min(11500, 4800 + batchCards.length * 1650);
+    clearTimeout(loveBatchTimer);
+    loveBatchTimer = setTimeout(dismissCurrentLoveBatch, stayMs);
+  }
+
+  function enqueueLoveMessages(messages) {
+    const arr = Array.isArray(messages) ? messages : [messages];
+    const valid = arr.filter((m) => m && m.body);
+    if (valid.length === 0) return;
+    pendingOverlayQueue.push(...valid);
+    if (!isBatchShowing) {
+      showNextLoveBatch();
+    }
   }
 
   function syncMyPresence() {
@@ -328,7 +410,7 @@
     renderApp();
     syncMyPresence();
     if (Realtime && (view === 'alejandro' || view === 'eileen')) {
-      Realtime.checkRecentMessages(view);
+      Realtime.consumePendingMessages(view);
     }
   }
 
@@ -405,6 +487,7 @@
                 <span class="soft-pill peach">${aleTodayText}</span>
                 <span class="soft-pill mint tabular">${aleStreak} ${aleStreak === 1 ? 'día' : 'días'} racha</span>
                 ${partnerPresence.alejandro ? '<span class="soft-pill live-now"><span class="live-dot" style="width:7px;height:7px;"></span> Entrenando</span>' : ''}
+                ${pendingMsgCounts.alejandro > 0 ? `<span class="soft-pill rose">${pendingMsgCounts.alejandro} ${pendingMsgCounts.alejandro === 1 ? 'mensaje nuevo' : 'mensajes nuevos'}</span>` : ''}
               </div>
             </div>
             <span class="choice-arrow">${icon('chevronRight', 18)}</span>
@@ -424,6 +507,7 @@
                 <span class="soft-pill rose">${eiTodayText}</span>
                 <span class="soft-pill mint tabular">${eiStreak} ${eiStreak === 1 ? 'día' : 'días'} racha</span>
                 ${partnerPresence.eileen ? '<span class="soft-pill live-now"><span class="live-dot" style="width:7px;height:7px;"></span> Entrenando</span>' : ''}
+                ${pendingMsgCounts.eileen > 0 ? `<span class="soft-pill rose">${pendingMsgCounts.eileen} ${pendingMsgCounts.eileen === 1 ? 'mensaje nuevo' : 'mensajes nuevos'}</span>` : ''}
               </div>
             </div>
             <span class="choice-arrow">${icon('chevronRight', 18)}</span>
@@ -1848,9 +1932,8 @@
     showToast(workoutTimer.muted ? 'Sonido silenciado' : 'Sonido activado');
   });
 
-  loveOverlayEl.addEventListener('click', () => {
-    loveOverlayEl.classList.remove('is-visible');
-    clearTimeout(loveOverlayTimer);
+  loveOverlayStackEl.addEventListener('click', () => {
+    if (isBatchShowing) dismissCurrentLoveBatch();
   });
 
   if (openMessageBtn) openMessageBtn.addEventListener('click', openMessageComposer);
@@ -1985,7 +2068,22 @@
         renderApp();
       },
       onIncomingMessage(payload) {
-        showLoveOverlay(payload);
+        if (!payload || !payload.body) return;
+        // Only deliver & clear from DB immediately if the recipient is currently inside their section!
+        if (currentView === payload.recipient) {
+          if (payload.dbId) Realtime.ackMessage(payload.dbId);
+          enqueueLoveMessages([payload]);
+        } else {
+          // Keep safely stored in DB until recipient enters their section; refresh menu badge
+          Realtime.refreshPendingCounts();
+        }
+      },
+      onPendingMessages(list) {
+        enqueueLoveMessages(list);
+      },
+      onPendingCountsChange(counts) {
+        pendingMsgCounts = counts || { alejandro: 0, eileen: 0 };
+        if (currentView === 'menu') renderApp();
       }
     });
   }
@@ -2005,6 +2103,9 @@
       if (Realtime && status.online) {
         await Realtime.connectRealtimeAndSync();
         syncMyPresence();
+        if (currentView === 'alejandro' || currentView === 'eileen') {
+          Realtime.consumePendingMessages(currentView);
+        }
       }
     } else {
       lockScreenEl.classList.add('is-visible');

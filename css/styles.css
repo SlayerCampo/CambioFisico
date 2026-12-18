@@ -2139,3 +2139,74 @@ button.ex-rest-pill:active {
 [data-theme="dark"] .quick-msg-chip {
   color: var(--accent);
 }
+/* ==========================================================================
+   Stacked & Batched Floating Love Messages Overlay (Viewport-Aware Tandas)
+   ========================================================================== */
+
+.love-overlay-stack {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 165;
+  width: calc(100vw - 24px);
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.love-overlay-stack.has-items {
+  pointer-events: auto;
+}
+
+.love-toast-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 12px 14px;
+  border-radius: 17px;
+  background: var(--bg-card);
+  border: 2px solid var(--accent);
+  box-shadow: 0 8px 22px rgba(56, 35, 45, 0.22);
+  cursor: pointer;
+  animation: loveCardIn 0.24s ease-out both;
+}
+
+.love-toast-card.is-leaving {
+  opacity: 0;
+  transform: translateY(-10px);
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.love-toast-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.love-toast-time {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.love-batch-footer {
+  align-self: center;
+  padding: 6px 13px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(56, 35, 45, 0.2);
+}
+
+@keyframes loveCardIn {
+  from { opacity: 0; transform: translateY(-14px); }
+  to { opacity: 1; transform: translateY(0); }
+}

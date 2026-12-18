@@ -52,14 +52,8 @@
     </div>
   </div>
 
-  <!-- Floating Live Love Message Overlay (auto-dismisses cleanly with sound) -->
-  <div class="love-overlay" id="love-overlay" role="status" aria-live="assertive">
-    <img src="./assets/stickers/badge-heart.png" alt="" class="love-overlay-ico" />
-    <div class="love-overlay-body">
-      <div class="love-overlay-from" id="love-overlay-from">Mensaje de pareja</div>
-      <div class="love-overlay-text" id="love-overlay-text"></div>
-    </div>
-  </div>
+  <!-- Floating Stacked Love Messages Overlay (auto-batched to fit screen height cleanly) -->
+  <div class="love-overlay-stack" id="love-overlay-stack" role="status" aria-live="polite"></div>
 
   <div class="app-shell is-locked-hidden" id="app-shell">
     <!-- Compact Top Utility Bar -->

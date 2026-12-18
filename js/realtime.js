@@ -2,13 +2,13 @@
   const SUPABASE_URL = 'https://tiorcugtgwocchgynanh.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_GGb89kzKeOPn702C7HpZvQ_LYt-cTv_';
   const DEVICE_UNLOCK_KEY = 'fitcouple_device_unlocked_v1';
-  const LAST_MSG_KEY = 'fitcouple_last_msg_id_v1';
 
   let client = null;
   let channel = null;
   let channelReady = false;
   let currentPresencePayload = null;
   let presenceState = { alejandro: null, eileen: null };
+  let pendingCounts = { alejandro: 0, eileen: 0 };
   let seenBroadcastIds = new Set();
   let pushTimers = {};
   let chimeCtx = null;
@@ -19,7 +19,8 @@
     onProfilesSynced: null,
     onPresenceChange: null,
     onIncomingMessage: null,
-    onAuthStateChange: null
+    onPendingMessages: null,
+    onPendingCountsChange: null
   };
 
   function isLocalFile() {
@@ -39,9 +40,7 @@
         storageKey: 'fitcouple_supa_auth_v1'
       },
       realtime: {
-        params: {
-          eventsPerSecond: 5
-        }
+        params: { eventsPerSecond: 5 }
       }
     });
     return client;
@@ -57,7 +56,7 @@
       if (!chimeCtx) chimeCtx = new Ctx();
       if (chimeCtx.state === 'suspended') chimeCtx.resume();
 
-      const notes = [880, 1174.66]; // Warm A5 -> D6 chime
+      const notes = [880, 1174.66];
       notes.forEach((freq, idx) => {
         const t = chimeCtx.currentTime + idx * 0.13;
         const osc = chimeCtx.createOscillator();
@@ -79,13 +78,11 @@
     if (!cloudObj || typeof cloudObj !== 'object') return localObj;
     const merged = { ...cloudObj, ...localObj };
 
-    // Union of completedDays (never lose a streak day!)
     merged.completedDays = {
       ...(cloudObj.completedDays || {}),
       ...(localObj.completedDays || {})
     };
 
-    // Merge dailyLogs per dateKey
     const allDates = new Set([
       ...Object.keys(cloudObj.dailyLogs || {}),
       ...Object.keys(localObj.dailyLogs || {})
@@ -104,7 +101,6 @@
       };
     }
 
-    // Merge exerciseNotes
     merged.exerciseNotes = {
       ...(cloudObj.exerciseNotes || {}),
       ...(localObj.exerciseNotes || {})
@@ -124,10 +120,7 @@
     const wasUnlocked = localStorage.getItem(DEVICE_UNLOCK_KEY) === '1';
 
     if (!sb) return { unlocked: wasUnlocked, online: false };
-
-    if (!navigator.onLine) {
-      return { unlocked: wasUnlocked, online: false };
-    }
+    if (!navigator.onLine) return { unlocked: wasUnlocked, online: false };
 
     try {
       const { data } = await sb.auth.getSession();
@@ -180,15 +173,36 @@
       if (error || !Array.isArray(data)) return null;
 
       const map = {};
-      for (const row of data) {
-        map[row.profile_id] = row.state || {};
-      }
+      for (const row of data) map[row.profile_id] = row.state || {};
       if (typeof callbacks.onProfilesSynced === 'function') {
         callbacks.onProfilesSynced(map);
       }
       return map;
     } catch (_) {
       return null;
+    }
+  }
+
+  async function refreshPendingCounts() {
+    const sb = initClient();
+    if (!sb || !navigator.onLine) return pendingCounts;
+    try {
+      const { data, error } = await sb
+        .from('couple_messages')
+        .select('recipient');
+      if (error || !Array.isArray(data)) return pendingCounts;
+      const counts = { alejandro: 0, eileen: 0 };
+      for (const row of data) {
+        if (row.recipient === 'alejandro') counts.alejandro++;
+        else if (row.recipient === 'eileen') counts.eileen++;
+      }
+      pendingCounts = counts;
+      if (typeof callbacks.onPendingCountsChange === 'function') {
+        callbacks.onPendingCountsChange(pendingCounts);
+      }
+      return pendingCounts;
+    } catch (_) {
+      return pendingCounts;
     }
   }
 
@@ -207,7 +221,6 @@
       const { data: sessionData } = await sb.auth.getSession();
       if (!sessionData || !sessionData.session) return;
 
-      // Clean copy without UI-only theme field
       const clean = { ...stateObj };
       delete clean.theme;
 
@@ -265,7 +278,6 @@
     }
 
     if (!channel || !channelReady) return;
-
     try {
       if (currentPresencePayload && document.visibilityState === 'visible') {
         await channel.track(currentPresencePayload);
@@ -281,66 +293,92 @@
 
     const sb = initClient();
     if (!sb || !navigator.onLine) {
-      throw new Error('Necesitas internet para enviar un mensaje en vivo.');
+      throw new Error('Necesitas internet para enviar un mensaje.');
     }
 
     const msgId = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     seenBroadcastIds.add(msgId);
 
-    // 1. Broadcast instantly via Realtime (< 300ms)
+    // 1. Insert into Postgres (trigger automatically enforces max 10 queued per recipient)
+    const { data: inserted, error } = await sb
+      .from('couple_messages')
+      .insert({ sender, recipient, body: cleanText })
+      .select('id, sender, recipient, body, created_at')
+      .single();
+
+    if (error) {
+      throw new Error('No se pudo guardar el mensaje.');
+    }
+
+    // 2. Broadcast immediately via Realtime so if partner is active it pops up right away!
     if (channel && channelReady) {
       await channel.send({
         type: 'broadcast',
         event: 'love_note',
         payload: {
           msgId,
+          dbId: inserted ? inserted.id : null,
           sender,
           recipient,
           body: cleanText,
           fromClient: clientId,
-          createdAt: new Date().toISOString()
+          createdAt: inserted ? inserted.created_at : new Date().toISOString()
         }
       });
     }
 
-    // 2. Persist in Postgres for catch-up if partner opens app shortly after
-    await sb.from('couple_messages').insert({
-      sender,
-      recipient,
-      body: cleanText
-    });
-
     return true;
   }
 
-  async function checkRecentMessages(activeProfile) {
-    if (!activeProfile || activeProfile === 'menu') return;
+  async function ackMessage(dbId) {
+    if (!dbId) return;
     const sb = initClient();
     if (!sb || !navigator.onLine) return;
     try {
-      const lastSeenId = Number(localStorage.getItem(LAST_MSG_KEY) || '0');
-      const tenMinAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-      const { data } = await sb
+      await sb.from('couple_messages').delete().eq('id', dbId);
+      refreshPendingCounts();
+    } catch (_) {}
+  }
+
+  // Fetch ALL pending messages (up to 10) for activeProfile and empty them all at once!
+  async function consumePendingMessages(activeProfile) {
+    if (activeProfile !== 'alejandro' && activeProfile !== 'eileen') return [];
+    const sb = initClient();
+    if (!sb || !navigator.onLine) return [];
+    try {
+      const { data, error } = await sb
         .from('couple_messages')
         .select('id, sender, recipient, body, created_at')
         .eq('recipient', activeProfile)
-        .gt('id', lastSeenId)
-        .gte('created_at', tenMinAgo)
-        .order('id', { ascending: false })
-        .limit(1);
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+        .limit(10);
 
-      if (data && data.length > 0) {
-        const msg = data[0];
-        localStorage.setItem(LAST_MSG_KEY, String(msg.id));
-        if (typeof callbacks.onIncomingMessage === 'function') {
-          callbacks.onIncomingMessage({
-            sender: msg.sender,
-            recipient: msg.recipient,
-            body: msg.body
-          });
+      if (error || !Array.isArray(data) || data.length === 0) {
+        if (pendingCounts[activeProfile] !== 0) {
+          pendingCounts[activeProfile] = 0;
+          if (typeof callbacks.onPendingCountsChange === 'function') {
+            callbacks.onPendingCountsChange(pendingCounts);
+          }
         }
+        return [];
       }
-    } catch (_) {}
+
+      const ids = data.map((r) => r.id);
+      await sb.from('couple_messages').delete().in('id', ids);
+
+      pendingCounts[activeProfile] = 0;
+      if (typeof callbacks.onPendingCountsChange === 'function') {
+        callbacks.onPendingCountsChange(pendingCounts);
+      }
+
+      if (typeof callbacks.onPendingMessages === 'function') {
+        callbacks.onPendingMessages(data);
+      }
+      return data;
+    } catch (_) {
+      return [];
+    }
   }
 
   async function connectRealtimeAndSync() {
@@ -350,7 +388,7 @@
     const { data } = await sb.auth.getSession();
     if (!data || !data.session) return;
 
-    await pullProfiles();
+    await Promise.all([pullProfiles(), refreshPendingCounts()]);
 
     if (channel) return;
 
@@ -369,7 +407,6 @@
         if (!payload || payload.fromClient === clientId) return;
         if (payload.msgId && seenBroadcastIds.has(payload.msgId)) return;
         if (payload.msgId) seenBroadcastIds.add(payload.msgId);
-        playLoveChime();
         if (typeof callbacks.onIncomingMessage === 'function') {
           callbacks.onIncomingMessage(payload);
         }
@@ -395,13 +432,12 @@
     } else if (currentPresencePayload) {
       channel.track(currentPresencePayload).catch(() => {});
       pullProfiles();
+      consumePendingMessages(currentPresencePayload.profile);
     }
   });
 
   window.addEventListener('pagehide', () => {
-    if (channel && channelReady) {
-      channel.untrack().catch(() => {});
-    }
+    if (channel && channelReady) channel.untrack().catch(() => {});
   });
 
   window.addEventListener('online', () => {
@@ -417,13 +453,18 @@
     unlockWithPassword,
     connectRealtimeAndSync,
     pullProfiles,
+    refreshPendingCounts,
     mergeProfileState,
     schedulePushProfile,
     setPresence,
     sendLoveMessage,
-    checkRecentMessages,
+    ackMessage,
+    consumePendingMessages,
     getPresence() {
       return presenceState;
+    },
+    getPendingCounts() {
+      return pendingCounts;
     },
     playLoveChime
   };
