@@ -1387,9 +1387,9 @@
                 </button>`
               : ''
           }
-          ${readOnly ? '' : `<button type="button" class="note-toggle-btn ${savedNote ? 'has-note' : ''}" data-toggle-note="${ex.id}">
-            ${icon('note', 14)} <span>${savedNote ? escapeHtml(savedNote) : 'Peso / nota'}</span>
-          </button>`}
+          ${!readOnly && !savedNote && !isNoteOpen ? `<button type="button" class="note-toggle-btn" data-toggle-note="${ex.id}">
+            ${icon('note', 14)} <span>Peso / nota</span>
+          </button>` : ''}
         </div>
 
         ${
@@ -1397,20 +1397,32 @@
             ? savedNote
               ? `
                 <div class="note-readonly-card">
-                  <div class="note-readonly-head">${icon('note', 13)} <span>Anotación de ${currentView === 'eileen' ? 'Eileen' : 'Alejandro'}</span></div>
+                  <div class="note-readonly-head"><span class="note-readonly-title">${icon('note', 13)} <span>Anotación de ${currentView === 'eileen' ? 'Eileen' : 'Alejandro'}</span></span></div>
                   <p class="note-readonly-text">${escapeHtml(savedNote)}</p>
                 </div>
               `
               : ''
-            : `<div class="ex-log-row ${isNoteOpen ? 'is-open' : ''}" data-note-row="${ex.id}">
+            : isNoteOpen
+            ? `<div class="ex-log-row is-open" data-note-row="${ex.id}">
                 <textarea
-                  rows="2"
+                  rows="3"
                   class="ex-log-input ex-log-textarea"
                   data-note-input="${ex.id}"
                   placeholder="${currentView === 'eileen' ? 'Ej: mochila con 4 libros · sensaciones del ejercicio' : 'Ej: peso usado · sensaciones · notas del ejercicio'}"
                   autocomplete="off"
                 >${escapeHtml(savedNote)}</textarea>
               </div>`
+            : savedNote
+            ? `
+                <button type="button" class="note-readonly-card is-editable" data-toggle-note="${ex.id}">
+                  <div class="note-readonly-head">
+                    <span class="note-readonly-title">${icon('note', 13)} <span>Tu anotación</span></span>
+                    <span class="note-edit-hint">Tocar para editar</span>
+                  </div>
+                  <p class="note-readonly-text">${escapeHtml(savedNote)}</p>
+                </button>
+              `
+            : ''
         }
       </article>
     `;
@@ -1901,47 +1913,48 @@
       });
     });
 
-    // Exercise Notes Toggle & Save
+    // Exercise Notes Toggle & Save (only textarea while editing; full pastel card on blur!)
     mainEl.querySelectorAll('[data-toggle-note]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (readOnly) return;
         const exId = btn.getAttribute('data-toggle-note');
-        if (openNoteExerciseIds.has(exId)) openNoteExerciseIds.delete(exId);
-        else openNoteExerciseIds.add(exId);
-        const row = mainEl.querySelector(`[data-note-row="${exId}"]`);
-        if (row) {
-          row.classList.toggle('is-open', openNoteExerciseIds.has(exId));
-          if (openNoteExerciseIds.has(exId)) {
-            const inp = row.querySelector('textarea, input');
-            if (inp) inp.focus();
-          }
+        openNoteExerciseIds.clear();
+        openNoteExerciseIds.add(exId);
+        renderApp();
+        const inp = mainEl.querySelector(`[data-note-input="${exId}"]`);
+        if (inp) {
+          inp.focus();
+          try {
+            const len = inp.value.length;
+            inp.setSelectionRange(len, len);
+          } catch (_) {}
         }
       });
     });
 
     mainEl.querySelectorAll('[data-note-input]').forEach((input) => {
+      const exId = input.getAttribute('data-note-input');
       const persistNote = () => {
         if (readOnly) return;
-        const exId = input.getAttribute('data-note-input');
         const val = input.value.trim();
         const targetState = isEileen ? eileenState : state;
         if (val) targetState.exerciseNotes[exId] = val;
         else delete targetState.exerciseNotes[exId];
         if (isEileen) Storage.saveEileenState(eileenState);
         else Storage.saveState(state);
-
-        const toggleBtn = mainEl.querySelector(`[data-toggle-note="${exId}"]`);
-        if (toggleBtn) {
-          toggleBtn.classList.toggle('has-note', Boolean(val));
-          const span = toggleBtn.querySelector('span');
-          if (span) span.textContent = val || 'Peso / nota';
-        }
       };
       input.addEventListener('input', persistNote);
       input.addEventListener('change', persistNote);
       input.addEventListener('blur', () => {
         persistNote();
         if (Realtime && Realtime.flushPendingPushes) Realtime.flushPendingPushes();
+        // Short delay ensures taps on other buttons fire cleanly before swapping back to the full card
+        setTimeout(() => {
+          if (openNoteExerciseIds.has(exId)) {
+            openNoteExerciseIds.delete(exId);
+            renderApp();
+          }
+        }, 120);
       });
     });
 

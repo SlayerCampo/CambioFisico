@@ -3248,3 +3248,39 @@ button.ex-rest-pill:active {
 @media (max-width: 390px) {
   .note-readonly-card { margin-left: 0; }
 }
+
+.ex-actions:empty { display: none; }
+
+button.note-readonly-card.is-editable {
+  display: block;
+  width: calc(100% - 36px);
+  text-align: left;
+  cursor: pointer;
+}
+
+button.note-readonly-card.is-editable:active {
+  transform: translateY(1px);
+  border-color: var(--accent);
+}
+
+.note-readonly-head {
+  justify-content: space-between;
+}
+
+.note-readonly-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.note-edit-hint {
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+@media (max-width: 390px) {
+  button.note-readonly-card.is-editable { width: 100%; }
+}
