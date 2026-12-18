@@ -507,16 +507,74 @@
     }
   }
 
+  function computeMenuProgress(workout, dayLog, isCompletedToday) {
+    if (!workout || !Array.isArray(workout.exercises) || workout.exercises.length === 0) return null;
+    const total = workout.exercises.length;
+    const checked = (dayLog && dayLog.checked) || {};
+    const done = workout.exercises.filter((ex) => checked[ex.id]).length;
+    const pct = Math.round((done / total) * 100);
+    return {
+      done,
+      total,
+      pct,
+      isComplete: Boolean(isCompletedToday) || (done === total && total > 0)
+    };
+  }
+
+  function renderChoiceProgressHtml(progress) {
+    if (!progress) return '';
+    const label = progress.isComplete
+      ? `Completado · ${progress.done}/${progress.total}`
+      : `Avance de hoy · ${progress.done}/${progress.total}`;
+    return `
+      <div class="choice-progress ${progress.isComplete ? 'is-complete' : ''}">
+        <div class="choice-progress-meta">
+          <span>${label}</span>
+          <span class="choice-progress-pct tabular">${progress.pct}%</span>
+        </div>
+        <div class="choice-progress-track">
+          <div class="choice-progress-fill" style="width:${progress.pct}%"></div>
+        </div>
+      </div>
+    `;
+  }
+
   function renderMenuView() {
     const aleStreak = Storage.getStreakInfo(state).streak;
     const eiStreak = Storage.getStreakInfo(eileenState).streak;
 
     const activeWeek = Storage.getActiveWeek(state);
     const aleTodayId = todayDow === 0 || todayDow === 6 ? null : DATA.PPL_ROTATION[activeWeek][todayDow];
-    const aleTodayText = aleTodayId ? `Hoy: ${DATA.WORKOUTS[aleTodayId].title}` : 'Hoy: Descanso';
+    const aleLog = (state.dailyLogs && state.dailyLogs[todayKey]) || null;
+    const aleDoneInfo = state.completedDays && state.completedDays[todayKey];
+
+    let aleWorkout = (aleDoneInfo && aleDoneInfo.workoutId && DATA.WORKOUTS[aleDoneInfo.workoutId])
+      || (aleTodayId ? DATA.WORKOUTS[aleTodayId] : null);
+    if (aleLog && aleLog.checked) {
+      const checkedCount = aleWorkout ? aleWorkout.exercises.filter((e) => aleLog.checked[e.id]).length : 0;
+      if (checkedCount === 0) {
+        const started = Object.values(DATA.WORKOUTS).find((w) => w.exercises.some((e) => aleLog.checked[e.id]));
+        if (started) aleWorkout = started;
+      }
+    }
+    const aleTodayText = aleWorkout ? `Hoy: ${aleWorkout.title}` : 'Hoy: Descanso';
+    const aleProgress = computeMenuProgress(aleWorkout, aleLog, aleDoneInfo);
 
     const eiTodayWorkout = todayDow >= 1 && todayDow <= 5 ? DATA.EILEEN_DAYS[todayDow] : null;
-    const eiTodayText = eiTodayWorkout ? `Hoy: ${eiTodayWorkout.title}` : 'Hoy: Descanso Activo';
+    const eiLog = (eileenState.dailyLogs && eileenState.dailyLogs[todayKey]) || null;
+    const eiDoneInfo = eileenState.completedDays && eileenState.completedDays[todayKey];
+
+    let eiWorkout = (eiDoneInfo && eiDoneInfo.dayIndex && DATA.EILEEN_DAYS[eiDoneInfo.dayIndex])
+      || eiTodayWorkout;
+    if (eiLog && eiLog.checked) {
+      const checkedCount = eiWorkout ? eiWorkout.exercises.filter((e) => eiLog.checked[e.id]).length : 0;
+      if (checkedCount === 0) {
+        const started = Object.values(DATA.EILEEN_DAYS).find((w) => w.exercises.some((e) => eiLog.checked[e.id]));
+        if (started) eiWorkout = started;
+      }
+    }
+    const eiTodayText = eiWorkout ? `Hoy: ${eiWorkout.title}` : 'Hoy: Descanso Activo';
+    const eiProgress = computeMenuProgress(eiWorkout, eiLog, eiDoneInfo);
 
     return `
       <div class="home-menu">
@@ -549,6 +607,7 @@
                 ${partnerPresence.alejandro ? '<span class="soft-pill live-now"><span class="live-dot" style="width:7px;height:7px;"></span> Entrenando</span>' : ''}
                 ${deviceOwner === 'alejandro' && pendingMsgCounts.alejandro > 0 ? `<span class="soft-pill rose">${pendingMsgCounts.alejandro} ${pendingMsgCounts.alejandro === 1 ? 'mensaje nuevo' : 'mensajes nuevos'}</span>` : ''}
               </div>
+              ${renderChoiceProgressHtml(aleProgress)}
             </div>
             <span class="choice-arrow">${icon('chevronRight', 18)}</span>
           </button>
@@ -569,6 +628,7 @@
                 ${partnerPresence.eileen ? '<span class="soft-pill live-now"><span class="live-dot" style="width:7px;height:7px;"></span> Entrenando</span>' : ''}
                 ${deviceOwner === 'eileen' && pendingMsgCounts.eileen > 0 ? `<span class="soft-pill rose">${pendingMsgCounts.eileen} ${pendingMsgCounts.eileen === 1 ? 'mensaje nuevo' : 'mensajes nuevos'}</span>` : ''}
               </div>
+              ${renderChoiceProgressHtml(eiProgress)}
             </div>
             <span class="choice-arrow">${icon('chevronRight', 18)}</span>
           </button>
@@ -683,16 +743,6 @@
         </div>
       `;
     }
-
-    const cheerHtml =
-      state.eileenCheers.lastDate === todayKey
-        ? `
-        <div class="cheer-banner">
-          <img src="./assets/stickers/badge-heart.png" alt="" decoding="async" />
-          <span><strong>Eileen te mandó ánimo hoy.</strong> Con toda en el entreno, amor.</span>
-        </div>
-      `
-        : '';
 
     const rulesHtml = `
       <section class="accordion-card ${state.goldenRulesOpen ? 'is-open' : ''}" id="golden-rules-card">
@@ -836,7 +886,7 @@
       `;
     }
 
-    return renderPartnerLiveBanner('eileen') + progressHtml + cheerHtml + rulesHtml + scheduleHtml + routineHtml + renderWeeklyHistory(state, weekDates, totalWorkouts) + renderAleHabits(dayLog);
+    return renderPartnerLiveBanner('eileen') + progressHtml + rulesHtml + scheduleHtml + routineHtml + renderWeeklyHistory(state, weekDates, totalWorkouts) + renderAleHabits(dayLog);
   }
 
   function renderAleRestCard() {
@@ -1310,15 +1360,6 @@
           />
         </article>
       </section>
-
-      <section class="cheer-mini-card">
-        <div style="font-size:0.82rem; color:var(--text-primary);">
-          <strong>Detalle en pareja:</strong> envíale un mensajito de ánimo a Alejandro hoy.
-        </div>
-        <button type="button" class="cheer-mini-btn" id="send-cheer-btn">
-          ${icon('heartFilled', 14)} <span>Mandar ánimo</span>
-        </button>
-      </section>
     `;
   }
   // ==========================================================================
@@ -1691,21 +1732,6 @@
     mainEl.querySelectorAll('[data-open-live-msg]').forEach((btn) => {
       btn.addEventListener('click', openMessageComposer);
     });
-
-    // Eileen Cheer to Alejandro
-    const cheerBtn = document.getElementById('send-cheer-btn');
-    if (cheerBtn) {
-      cheerBtn.addEventListener('click', () => {
-        state.eileenCheers.count = (state.eileenCheers.count || 0) + 1;
-        state.eileenCheers.lastDate = todayKey;
-        Storage.saveState(state);
-        Confetti.launchCelebration('mini');
-        if (Realtime) {
-          Realtime.sendLoveMessage('eileen', 'alejandro', '¡Con toda en tu entreno hoy, amor!').catch(() => {});
-        }
-        showToast('¡Ánimo enviado a Alejandro en vivo!');
-      });
-    }
   }
 
   // ==========================================================================
