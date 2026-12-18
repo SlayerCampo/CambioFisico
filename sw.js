@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'fitcouple-shell-v4';
+const SHELL_CACHE = 'fitcouple-shell-v5';
 const VIDEO_CACHE = 'fitcouple-videos-v1';
 const FONT_CACHE = 'fitcouple-fonts-v1';
 
@@ -12,6 +12,8 @@ const SHELL_ASSETS = [
   './js/storage.js',
   './js/timer.js',
   './js/confetti.js',
+  './js/vendor/supabase.min.js',
+  './js/realtime.js',
   './js/app.js',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
@@ -114,6 +116,9 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+
+  // Never cache /api/ server endpoints
+  if (url.origin === self.location.origin && url.pathname.startsWith('/api/')) return;
 
   // 1. Local MP4 videos with proper HTTP 206 Range support for iOS & Android
   if (url.origin === self.location.origin && url.pathname.endsWith('.mp4')) {

@@ -1,5 +1,5 @@
 (function () {
-  const { icon, DATA, Storage, Timer, Confetti } = window.FitCouple;
+  const { icon, DATA, Storage, Timer, Confetti, Realtime } = window.FitCouple;
 
   const ALEJANDRO_TIMER_PRESETS = [
     { id: 'ale-60', group: 'Descanso / Isométrico', label: '60s', mode: 'countdown', workSec: 60, restSec: 0, rounds: 1 },
@@ -161,6 +161,83 @@
   let activeVideoSource = 'youtube';
 
   // DOM references (initialized before WorkoutTimer emits)
+  const appShellEl = document.getElementById('app-shell');
+  const lockScreenEl = document.getElementById('lock-screen');
+  const lockFormEl = document.getElementById('lock-form');
+  const lockInputEl = document.getElementById('lock-password-input');
+  const lockErrorEl = document.getElementById('lock-error');
+  const lockSubmitBtn = document.getElementById('lock-submit-btn');
+  const loveOverlayEl = document.getElementById('love-overlay');
+  const loveOverlayFromEl = document.getElementById('love-overlay-from');
+  const loveOverlayTextEl = document.getElementById('love-overlay-text');
+  const openMessageBtn = document.getElementById('open-message-btn');
+  const messageModal = document.getElementById('message-modal');
+  const messageFormEl = document.getElementById('message-form');
+  const messageInputEl = document.getElementById('message-text-input');
+  const messageSendBtn = document.getElementById('message-send-btn');
+
+  let loveOverlayTimer = null;
+  let partnerPresence = { alejandro: null, eileen: null };
+
+  const origSaveAle = Storage.saveState;
+  const origSaveEi = Storage.saveEileenState;
+  Storage.saveState = (obj) => {
+    origSaveAle(obj);
+    if (Realtime) Realtime.schedulePushProfile('alejandro', obj);
+  };
+  Storage.saveEileenState = (obj) => {
+    origSaveEi(obj);
+    if (Realtime) Realtime.schedulePushProfile('eileen', obj);
+  };
+
+  function showLoveOverlay(payload) {
+    if (!payload || !payload.body) return;
+    const senderName = payload.sender === 'eileen' ? 'Eileen' : 'Alejandro';
+    loveOverlayFromEl.textContent = 'Mensaje de ' + senderName;
+    loveOverlayTextEl.textContent = payload.body;
+    loveOverlayEl.classList.add('is-visible');
+    clearTimeout(loveOverlayTimer);
+    loveOverlayTimer = setTimeout(() => {
+      loveOverlayEl.classList.remove('is-visible');
+    }, 5200);
+  }
+
+  function syncMyPresence() {
+    if (!Realtime) return;
+    if (currentView === 'alejandro') {
+      const wId = getAleWorkoutId();
+      const title = wId ? DATA.WORKOUTS[wId].title : 'Día de Descanso';
+      Realtime.setPresence('alejandro', title);
+    } else if (currentView === 'eileen') {
+      const w = getEileenWorkout();
+      const title = w ? w.title : 'Descanso Activo';
+      Realtime.setPresence('eileen', title);
+    } else {
+      Realtime.setPresence('menu', '');
+    }
+  }
+
+  function renderPartnerLiveBanner(partnerId) {
+    const info = partnerPresence[partnerId];
+    if (!info) return '';
+    const name = partnerId === 'eileen' ? 'Eileen' : 'Alejandro';
+    return '<div class="live-training-banner" role="status">' +
+      '<span class="live-left"><span class="live-dot" aria-hidden="true"></span>' +
+      '<span><strong>' + name + '</strong> está entrenando · ' + escapeHtml(info.workout) + '</span></span>' +
+      '<button type="button" class="live-reply-btn" data-open-live-msg="1">Mandar mensaje</button>' +
+      '</div>';
+  }
+
+  function openMessageComposer() {
+    if (currentView !== 'alejandro' && currentView !== 'eileen') return;
+    const toName = currentView === 'alejandro' ? 'Eileen' : 'Alejandro';
+    document.getElementById('message-modal-title').textContent = 'Mensaje para ' + toName;
+    document.getElementById('message-modal-sub').textContent = 'Aparecerá flotando con sonido en la pantalla de ' + toName + ' y desaparecerá solito.';
+    messageInputEl.value = '';
+    openModal(messageModal);
+    setTimeout(() => messageInputEl.focus(), 120);
+  }
+
   const mainEl = document.getElementById('app-main');
   const topLeftEl = document.getElementById('top-left');
   const streakPillEl = document.getElementById('streak-pill');
@@ -249,6 +326,10 @@
     window.scrollTo(0, 0);
     renderTimerPresets();
     renderApp();
+    syncMyPresence();
+    if (Realtime && (view === 'alejandro' || view === 'eileen')) {
+      Realtime.checkRecentMessages(view);
+    }
   }
 
   function updateHeader() {
@@ -262,6 +343,12 @@
 
     streakPillEl.style.display = isMenu ? 'none' : 'inline-flex';
     openTimerBtn.style.display = isMenu ? 'none' : 'inline-grid';
+    if (openMessageBtn) {
+      openMessageBtn.style.display = isMenu ? 'none' : 'inline-grid';
+      const toName = isAle ? 'Eileen' : 'Alejandro';
+      openMessageBtn.title = 'Enviar mensaje a ' + toName;
+      openMessageBtn.setAttribute('aria-label', openMessageBtn.title);
+    }
 
     if (isMenu) {
       topLeftEl.innerHTML = `<span class="top-brand-mini">Alejandro <span class="amp">&amp;</span> Eileen</span>`;
@@ -317,6 +404,7 @@
               <div class="choice-pills">
                 <span class="soft-pill peach">${aleTodayText}</span>
                 <span class="soft-pill mint tabular">${aleStreak} ${aleStreak === 1 ? 'día' : 'días'} racha</span>
+                ${partnerPresence.alejandro ? '<span class="soft-pill live-now"><span class="live-dot" style="width:7px;height:7px;"></span> Entrenando</span>' : ''}
               </div>
             </div>
             <span class="choice-arrow">${icon('chevronRight', 18)}</span>
@@ -335,6 +423,7 @@
               <div class="choice-pills">
                 <span class="soft-pill rose">${eiTodayText}</span>
                 <span class="soft-pill mint tabular">${eiStreak} ${eiStreak === 1 ? 'día' : 'días'} racha</span>
+                ${partnerPresence.eileen ? '<span class="soft-pill live-now"><span class="live-dot" style="width:7px;height:7px;"></span> Entrenando</span>' : ''}
               </div>
             </div>
             <span class="choice-arrow">${icon('chevronRight', 18)}</span>
@@ -596,7 +685,7 @@
       `;
     }
 
-    return progressHtml + cheerHtml + rulesHtml + scheduleHtml + routineHtml + renderWeeklyHistory(state, weekDates, totalWorkouts) + renderAleHabits(dayLog);
+    return renderPartnerLiveBanner('eileen') + progressHtml + cheerHtml + rulesHtml + scheduleHtml + routineHtml + renderWeeklyHistory(state, weekDates, totalWorkouts) + renderAleHabits(dayLog);
   }
 
   function renderAleRestCard() {
@@ -778,7 +867,7 @@
       `;
     }
 
-    return progressHtml + guideHtml + fixedScheduleHtml + routineHtml + renderWeeklyHistory(eileenState, weekDates, totalWorkouts) + renderEileenHabits(dayLog);
+    return renderPartnerLiveBanner('alejandro') + progressHtml + guideHtml + fixedScheduleHtml + routineHtml + renderWeeklyHistory(eileenState, weekDates, totalWorkouts) + renderEileenHabits(dayLog);
   }
 
   function renderEileenRestCard() {
@@ -1443,6 +1532,10 @@
       });
     }
 
+    mainEl.querySelectorAll('[data-open-live-msg]').forEach((btn) => {
+      btn.addEventListener('click', openMessageComposer);
+    });
+
     // Eileen Cheer to Alejandro
     const cheerBtn = document.getElementById('send-cheer-btn');
     if (cheerBtn) {
@@ -1451,7 +1544,10 @@
         state.eileenCheers.lastDate = todayKey;
         Storage.saveState(state);
         Confetti.launchCelebration('mini');
-        showToast('¡Ánimo enviado a Alejandro con amor!');
+        if (Realtime) {
+          Realtime.sendLoveMessage('eileen', 'alejandro', '¡Con toda en tu entreno hoy, amor!').catch(() => {});
+        }
+        showToast('¡Ánimo enviado a Alejandro en vivo!');
       });
     }
   }
@@ -1752,7 +1848,65 @@
     showToast(workoutTimer.muted ? 'Sonido silenciado' : 'Sonido activado');
   });
 
-  [videoModal, celebrationModal, timerModal].forEach((m) => {
+  loveOverlayEl.addEventListener('click', () => {
+    loveOverlayEl.classList.remove('is-visible');
+    clearTimeout(loveOverlayTimer);
+  });
+
+  if (openMessageBtn) openMessageBtn.addEventListener('click', openMessageComposer);
+  document.getElementById('close-message-modal').addEventListener('click', () => closeModal(messageModal));
+
+  document.querySelectorAll('[data-quick-msg]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      messageInputEl.value = chip.getAttribute('data-quick-msg');
+      messageInputEl.focus();
+    });
+  });
+
+  messageFormEl.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = messageInputEl.value.trim();
+    if (!text) return;
+    const sender = currentView === 'eileen' ? 'eileen' : 'alejandro';
+    const recipient = sender === 'eileen' ? 'alejandro' : 'eileen';
+    messageSendBtn.disabled = true;
+    try {
+      await Realtime.sendLoveMessage(sender, recipient, text);
+      closeModal(messageModal);
+      Confetti.launchCelebration('mini');
+      showToast('Mensaje enviado a ' + (recipient === 'eileen' ? 'Eileen' : 'Alejandro'));
+    } catch (err) {
+      showToast(err.message || 'No se pudo enviar el mensaje.');
+    } finally {
+      messageSendBtn.disabled = false;
+    }
+  });
+
+  lockFormEl.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pw = lockInputEl.value.trim();
+    if (!pw) return;
+    lockErrorEl.textContent = '';
+    lockSubmitBtn.disabled = true;
+    lockSubmitBtn.querySelector('span').textContent = 'Verificando...';
+    try {
+      await Realtime.unlockWithPassword(pw);
+      lockScreenEl.classList.remove('is-visible');
+      lockScreenEl.setAttribute('aria-hidden', 'true');
+      appShellEl.classList.remove('is-locked-hidden');
+      renderApp();
+      syncMyPresence();
+      showToast('¡Bienvenidos! Este celular ya quedó recordado.');
+    } catch (err) {
+      lockErrorEl.textContent = err.message || 'Contraseña incorrecta.';
+      lockInputEl.select();
+    } finally {
+      lockSubmitBtn.disabled = false;
+      lockSubmitBtn.querySelector('span').textContent = 'Desbloquear';
+    }
+  });
+
+  [videoModal, celebrationModal, timerModal, messageModal].forEach((m) => {
     m.addEventListener('click', (e) => {
       if (e.target === m) {
         if (m === videoModal) closeVideoModal();
@@ -1766,6 +1920,7 @@
       if (videoModal.classList.contains('is-open')) closeVideoModal();
       else if (celebrationModal.classList.contains('is-open')) closeModal(celebrationModal);
       else if (timerModal.classList.contains('is-open')) closeModal(timerModal);
+      else if (messageModal.classList.contains('is-open')) closeModal(messageModal);
     }
   });
 
@@ -1806,10 +1961,55 @@
     });
   }
 
+  // Configure Realtime Callbacks
+  if (Realtime) {
+    Realtime.configure({
+      onProfilesSynced(map) {
+        let changed = false;
+        if (map.alejandro) {
+          const mergedAle = Realtime.mergeProfileState(state, map.alejandro);
+          Object.assign(state, mergedAle);
+          origSaveAle(state);
+          changed = true;
+        }
+        if (map.eileen) {
+          const mergedEi = Realtime.mergeProfileState(eileenState, map.eileen);
+          Object.assign(eileenState, mergedEi);
+          origSaveEi(eileenState);
+          changed = true;
+        }
+        if (changed) renderApp();
+      },
+      onPresenceChange(pState) {
+        partnerPresence = pState || { alejandro: null, eileen: null };
+        renderApp();
+      },
+      onIncomingMessage(payload) {
+        showLoveOverlay(payload);
+      }
+    });
+  }
+
   // Boot!
   applyTheme(state.theme || 'light');
   renderTimerPresets();
   updateTimerUI();
-  renderApp();
-  refreshCachedVideoCount();
+
+  (async function bootAuth() {
+    const status = Realtime ? await Realtime.checkUnlocked() : { unlocked: true, online: false };
+    if (status.unlocked) {
+      appShellEl.classList.remove('is-locked-hidden');
+      lockScreenEl.classList.remove('is-visible');
+      renderApp();
+      refreshCachedVideoCount();
+      if (Realtime && status.online) {
+        await Realtime.connectRealtimeAndSync();
+        syncMyPresence();
+      }
+    } else {
+      lockScreenEl.classList.add('is-visible');
+      lockScreenEl.setAttribute('aria-hidden', 'false');
+      setTimeout(() => lockInputEl.focus(), 80);
+    }
+  })();
 })();

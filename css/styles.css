@@ -1932,3 +1932,210 @@ button.ex-rest-pill:active {
   border-color: var(--accent-strong);
   color: var(--accent-ink);
 }
+/* ==========================================================================
+   Lock Screen, Live "Entrenando" Presence, Floating Love Message Overlay
+   ========================================================================== */
+
+.is-locked-hidden {
+  display: none !important;
+}
+
+.lock-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  background: var(--bg-base);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.lock-screen.is-visible {
+  display: flex;
+}
+
+.lock-card {
+  width: 100%;
+  max-width: 400px;
+  padding: 26px 20px 22px;
+  border-radius: 26px;
+  background: var(--bg-card);
+  border: 1.5px solid var(--border-strong);
+  box-shadow: var(--shadow-card);
+  text-align: center;
+}
+
+.lock-form {
+  display: grid;
+  gap: 10px;
+}
+
+.lock-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--bg-input);
+  border: 1.5px solid var(--border-strong);
+  color: var(--text-primary);
+  font-size: 1rem;
+  text-align: center;
+  letter-spacing: 0.08em;
+  outline: none;
+}
+
+.lock-input:focus {
+  border-color: var(--accent);
+}
+
+.lock-error {
+  margin: 2px 0 0;
+  min-height: 18px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent-strong);
+}
+
+.icon-btn.is-msg-btn {
+  background: var(--accent-soft);
+  border-color: var(--border-strong);
+  color: var(--accent-strong);
+}
+
+[data-theme="dark"] .icon-btn.is-msg-btn {
+  color: var(--accent);
+}
+
+/* Live Presence Pill (ONLY visible when the other partner is actively training) */
+.live-training-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 13px;
+  margin-bottom: 12px;
+  border-radius: 15px;
+  background: var(--mint-bg);
+  border: 1.5px solid var(--mint-border);
+  color: var(--mint-text);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.live-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.live-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--mint-text);
+  flex-shrink: 0;
+  animation: livePulse 1.6s infinite;
+}
+
+@keyframes livePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
+}
+
+.live-reply-btn {
+  padding: 5px 10px;
+  border-radius: var(--radius-full);
+  background: var(--bg-card);
+  border: 1px solid var(--mint-border);
+  color: var(--mint-text);
+  font-size: 0.73rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.soft-pill.live-now {
+  background: var(--mint-bg);
+  color: var(--mint-text);
+  border: 1px solid var(--mint-border);
+}
+
+/* Floating Live Message Overlay (appears briefly over screen with sound) */
+.love-overlay {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-130%);
+  z-index: 160;
+  width: calc(100vw - 28px);
+  max-width: 460px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 15px;
+  border-radius: 18px;
+  background: var(--bg-card);
+  border: 2px solid var(--accent);
+  box-shadow: 0 10px 26px rgba(56, 35, 45, 0.24);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+}
+
+.love-overlay.is-visible {
+  transform: translateX(-50%) translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.love-overlay-ico {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.love-overlay-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.love-overlay-from {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  margin-bottom: 2px;
+}
+
+.love-overlay-text {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.35;
+  word-wrap: break-word;
+}
+
+.quick-msgs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 12px;
+}
+
+.quick-msg-chip {
+  padding: 7px 11px;
+  border-radius: 11px;
+  background: var(--accent-soft);
+  border: 1px solid var(--border-strong);
+  color: var(--accent-strong);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+[data-theme="dark"] .quick-msg-chip {
+  color: var(--accent);
+}
