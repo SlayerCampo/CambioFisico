@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'fitcouple-shell-v11';
+const SHELL_CACHE = 'fitcouple-shell-v12';
 const VIDEO_CACHE = 'fitcouple-videos-v1';
 const FONT_CACHE = 'fitcouple-fonts-v1';
 
@@ -13,6 +13,7 @@ const SHELL_ASSETS = [
   './js/confetti.js',
   './js/vendor/supabase.min.js',
   './js/realtime.js',
+  './js/report.js',
   './js/app.js',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',

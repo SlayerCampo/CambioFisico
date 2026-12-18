@@ -1,5 +1,5 @@
 (function () {
-  const { icon, DATA, Storage, Timer, Confetti, Realtime } = window.FitCouple;
+  const { icon, DATA, Storage, Timer, Confetti, Realtime, Report } = window.FitCouple;
 
   const ALEJANDRO_TIMER_PRESETS = [
     { id: 'ale-60', group: 'Descanso / Isométrico', label: '60s', mode: 'countdown', workSec: 60, restSec: 0, rounds: 1 },
@@ -171,6 +171,7 @@
   const openMessageBtn = document.getElementById('open-message-btn');
   const ownerModal = document.getElementById('owner-modal');
   const messageModal = document.getElementById('message-modal');
+  const weeklyReportModal = document.getElementById('weekly-report-modal');
   const messageFormEl = document.getElementById('message-form');
   const messageInputEl = document.getElementById('message-text-input');
   const messageSendBtn = document.getElementById('message-send-btn');
@@ -594,6 +595,36 @@
     const eiTodayText = eiWorkout ? `Hoy: ${eiWorkout.title}` : 'Hoy: Descanso Activo';
     const eiProgress = computeMenuProgress(eiWorkout, eiLog, eiDoneInfo);
 
+    const weekDates = Storage.getCurrentWeekDates();
+    const weeklyReport = Report ? Report.buildWeeklyComparison(state, eileenState, weekDates, DATA) : null;
+    const isWeekendReportDay = todayDow === 6 || todayDow === 0;
+    const weeklyReportCardHtml = weeklyReport
+      ? isWeekendReportDay
+        ? `
+          <button type="button" class="weekly-report-cta" id="open-weekly-report-btn">
+            <div class="wr-cta-ico"><img src="./assets/stickers/badge-trophy.png" alt="" decoding="async" /></div>
+            <div class="wr-cta-body">
+              <span class="wr-cta-kicker">${todayDow === 6 ? 'Sábado · Cierre de semana' : 'Fin de semana · Resumen'}</span>
+              <h3 class="wr-cta-title">Comparación de Rendimiento</h3>
+              <p class="wr-cta-sub">Alejandro ${weeklyReport.ale.overallScore}% (${weeklyReport.ale.totalTimeLabel}) vs Eileen ${weeklyReport.ei.overallScore}% (${weeklyReport.ei.totalTimeLabel}) · Toca para ver gráficas y horarios</p>
+            </div>
+            <span class="choice-arrow">${icon('chevronRight', 18)}</span>
+          </button>
+        `
+        : `
+          <button type="button" class="weekly-preview-bar" id="open-weekly-report-btn">
+            <span class="wr-preview-left">
+              <img src="./assets/stickers/badge-trophy.png" alt="" decoding="async" />
+              <span>
+                <strong>Comparación semanal (se destaca el sábado)</strong>
+                <span>Toca para ver el avance parcial de horas y barras</span>
+              </span>
+            </span>
+            <span class="wr-preview-scores tabular">${weeklyReport.ale.overallScore}% · ${weeklyReport.ei.overallScore}% ${icon('chevronRight', 15)}</span>
+          </button>
+        `
+      : '';
+
     return `
       <div class="home-menu">
         <section class="home-hero">
@@ -651,6 +682,8 @@
             <span class="choice-arrow">${icon('chevronRight', 18)}</span>
           </button>
         </section>
+
+        ${weeklyReportCardHtml}
 
         ${deviceOwner ? `
           <div class="device-owner-bar" aria-label="Dueño de este celular">
@@ -1426,6 +1459,11 @@
       changeOwnerBtn.addEventListener('click', () => openModal(ownerModal));
     }
 
+    const openWeeklyBtn = document.getElementById('open-weekly-report-btn');
+    if (openWeeklyBtn) {
+      openWeeklyBtn.addEventListener('click', openWeeklyReportModal);
+    }
+
     // PWA Install & Offline Video Buttons
     const installBtn = document.getElementById('install-pwa-btn');
     if (installBtn) {
@@ -1545,6 +1583,7 @@
         if (isEileen) {
           const log = Storage.ensureEileenDayLog(eileenState, todayKey);
           log.checked[exId] = !log.checked[exId];
+          if (log.checked[exId] && !log.startedAt) log.startedAt = new Date().toISOString();
           Storage.saveEileenState(eileenState);
           const w = getEileenWorkout();
           if (log.checked[exId] && w && w.exercises.every((e) => log.checked[e.id])) {
@@ -1554,6 +1593,7 @@
         } else {
           const log = Storage.ensureDayLog(state, todayKey);
           log.checked[exId] = !log.checked[exId];
+          if (log.checked[exId] && !log.startedAt) log.startedAt = new Date().toISOString();
           Storage.saveState(state);
           const wId = getAleWorkoutId();
           if (log.checked[exId] && wId && DATA.WORKOUTS[wId].exercises.every((e) => log.checked[e.id])) {
@@ -1652,6 +1692,7 @@
           eileenState.completedDays[todayKey] = {
             dayIndex: workout.dayIndex,
             workoutTitle: workout.title,
+            startedAt: log.startedAt || null,
             completedAt: new Date().toISOString(),
             doneCount,
             totalCount: workout.exercises.length
@@ -1666,6 +1707,7 @@
           const doneCount = workout.exercises.filter((e) => log.checked[e.id]).length;
           state.completedDays[todayKey] = {
             workoutId: wId,
+            startedAt: log.startedAt || null,
             completedAt: new Date().toISOString(),
             doneCount,
             totalCount: workout.exercises.length
@@ -1915,6 +1957,30 @@
     closeModal(videoModal);
   }
 
+  function renderWeeklyReportModalContent() {
+    if (!Report || !weeklyReportModal) return;
+    const weekDates = Storage.getCurrentWeekDates();
+    const report = Report.buildWeeklyComparison(state, eileenState, weekDates, DATA);
+    const isWeekend = todayDow === 6 || todayDow === 0;
+    const subEl = document.getElementById('weekly-report-sub');
+    const bodyEl = document.getElementById('weekly-report-body');
+    if (subEl) {
+      subEl.textContent = isWeekend
+        ? `${report.rangeSubtitle} · ¡Resumen de fin de semana!`
+        : `${report.rangeSubtitle} · Avance parcial hasta hoy`;
+    }
+    if (bodyEl) {
+      bodyEl.innerHTML = Report.renderWeeklyModalHtml(report, DATA, icon, isWeekend);
+    }
+  }
+
+  function openWeeklyReportModal() {
+    if (!weeklyReportModal || !Report) return;
+    renderWeeklyReportModalContent();
+    openModal(weeklyReportModal);
+    if (Realtime) Realtime.pullProfiles();
+  }
+
   function openCelebrationModal(who, workout, doneCount) {
     const isEileen = who === 'eileen';
     const targetState = isEileen ? eileenState : state;
@@ -2072,6 +2138,10 @@
   document.getElementById('close-celebration-modal').addEventListener('click', () => closeModal(celebrationModal));
   document.getElementById('celebration-ok-btn').addEventListener('click', () => closeModal(celebrationModal));
   document.getElementById('close-timer-modal').addEventListener('click', () => closeModal(timerModal));
+  const closeWrBtn = document.getElementById('close-weekly-report-modal');
+  if (closeWrBtn) closeWrBtn.addEventListener('click', () => closeModal(weeklyReportModal));
+  const okWrBtn = document.getElementById('weekly-report-ok-btn');
+  if (okWrBtn) okWrBtn.addEventListener('click', () => closeModal(weeklyReportModal));
 
   document.getElementById('src-youtube-btn').addEventListener('click', () => {
     activeVideoSource = 'youtube';
@@ -2157,7 +2227,7 @@
     }
   });
 
-  [videoModal, celebrationModal, timerModal, messageModal, ownerModal].forEach((m) => {
+  [videoModal, celebrationModal, timerModal, messageModal, ownerModal, weeklyReportModal].forEach((m) => {
     if (!m) return;
     m.addEventListener('click', (e) => {
       if (e.target === m) {
@@ -2174,6 +2244,7 @@
       else if (celebrationModal.classList.contains('is-open')) closeModal(celebrationModal);
       else if (timerModal.classList.contains('is-open')) closeModal(timerModal);
       else if (messageModal.classList.contains('is-open')) closeModal(messageModal);
+      else if (weeklyReportModal && weeklyReportModal.classList.contains('is-open')) closeModal(weeklyReportModal);
       else if (ownerModal && ownerModal.classList.contains('is-open') && deviceOwner) closeModal(ownerModal);
     }
   });
@@ -2236,7 +2307,12 @@
           origSaveEi(eileenState);
           changed = true;
         }
-        if (changed) renderApp();
+        if (changed) {
+          renderApp();
+          if (weeklyReportModal && weeklyReportModal.classList.contains('is-open')) {
+            renderWeeklyReportModalContent();
+          }
+        }
       },
       onPresenceChange(pState) {
         partnerPresence = pState || { alejandro: null, eileen: null };
