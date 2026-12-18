@@ -199,6 +199,44 @@
     </div>
   </div>
 
+  <!-- One-Time Device Owner Selector Modal -->
+  <div class="modal-backdrop" id="owner-modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="owner-modal-title">
+    <div class="modal-sheet">
+      <div class="owner-modal-body">
+        <div class="home-kicker" style="margin-bottom:10px;">
+          <svg class="ico" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+          <span>Configuración única de este celular</span>
+        </div>
+        <h3 class="owner-modal-title" id="owner-modal-title">¿De quién es este celular?</h3>
+        <p class="owner-modal-sub">
+          Así cada uno recibe solo sus mensajes y puedes mirar la rutina del otro sin borrarle nada por accidente.
+        </p>
+
+        <div class="owner-choices">
+          <button type="button" class="owner-choice-btn" data-set-owner="alejandro">
+            <span class="owner-choice-pic">
+              <img src="./assets/stickers/couple-abs.gif" alt="" decoding="async" />
+            </span>
+            <span class="owner-choice-text">
+              <strong>Soy Alejandro</strong>
+              <span>Recibir mensajes de Eileen en este celular</span>
+            </span>
+          </button>
+
+          <button type="button" class="owner-choice-btn" data-set-owner="eileen">
+            <span class="owner-choice-pic">
+              <img src="./assets/stickers/eileen-gym.gif" alt="" decoding="async" />
+            </span>
+            <span class="owner-choice-text">
+              <strong>Soy Eileen</strong>
+              <span>Recibir mensajes de Alejandro en este celular</span>
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Send Live Love Message Modal -->
   <div class="modal-backdrop" id="message-modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="message-modal-title">
     <div class="modal-sheet">

@@ -15,12 +15,16 @@
 
   const clientId = 'dev_' + Math.random().toString(36).slice(2, 10);
 
+  const consumingProfiles = {};
+
   let callbacks = {
     onProfilesSynced: null,
     onPresenceChange: null,
     onIncomingMessage: null,
     onPendingMessages: null,
-    onPendingCountsChange: null
+    onPendingCountsChange: null,
+    onAppWake: null,
+    onSilentPoll: null
   };
 
   function isLocalFile() {
@@ -343,8 +347,10 @@
   // Fetch ALL pending messages (up to 10) for activeProfile and empty them all at once!
   async function consumePendingMessages(activeProfile) {
     if (activeProfile !== 'alejandro' && activeProfile !== 'eileen') return [];
+    if (consumingProfiles[activeProfile]) return [];
     const sb = initClient();
     if (!sb || !navigator.onLine) return [];
+    consumingProfiles[activeProfile] = true;
     try {
       const { data, error } = await sb
         .from('couple_messages')
@@ -378,6 +384,8 @@
       return data;
     } catch (_) {
       return [];
+    } finally {
+      consumingProfiles[activeProfile] = false;
     }
   }
 
@@ -425,15 +433,86 @@
       });
   }
 
-  document.addEventListener('visibilitychange', () => {
-    if (!channel || !channelReady) return;
-    if (document.visibilityState === 'hidden') {
-      channel.untrack().catch(() => {});
-    } else if (currentPresencePayload) {
-      channel.track(currentPresencePayload).catch(() => {});
-      pullProfiles();
-      consumePendingMessages(currentPresencePayload.profile);
+  let lastWakeTs = 0;
+  let wakeDelayTimer = null;
+  let silentPollInterval = null;
+
+  async function ensureRealtimeConnected() {
+    const sb = initClient();
+    if (!sb || !navigator.onLine || isLocalFile()) return;
+    const { data } = await sb.auth.getSession();
+    if (!data || !data.session) return;
+
+    const socketDisconnected =
+      sb.realtime && typeof sb.realtime.isConnected === 'function' && !sb.realtime.isConnected();
+
+    // If WebSocket dropped while phone slept, tear down cleanly and reconnect
+    if (channel && (socketDisconnected || (channel.state !== 'joined' && channel.state !== 'joining'))) {
+      try { await sb.removeChannel(channel); } catch (_) {}
+      channel = null;
+      channelReady = false;
     }
+    if (!channel) {
+      await connectRealtimeAndSync();
+    } else if (channelReady && currentPresencePayload && document.visibilityState === 'visible') {
+      channel.track(currentPresencePayload).catch(() => {});
+    }
+  }
+
+  function triggerSilentWakeSync() {
+    if (isLocalFile() || !navigator.onLine) return;
+    if (document.visibilityState !== 'visible') return;
+
+    const now = Date.now();
+    if (now - lastWakeTs < 1800) return;
+    lastWakeTs = now;
+
+    // Small 350ms pause lets mobile Wi-Fi/4G finish waking up after screen unlock
+    clearTimeout(wakeDelayTimer);
+    wakeDelayTimer = setTimeout(async () => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+      try {
+        await ensureRealtimeConnected();
+        await Promise.all([pullProfiles(), refreshPendingCounts()]);
+        if (typeof callbacks.onAppWake === 'function') {
+          callbacks.onAppWake();
+        }
+      } catch (_) {}
+    }, 350);
+  }
+
+  function startSilentHeartbeat() {
+    if (silentPollInterval || isLocalFile()) return;
+    silentPollInterval = setInterval(async () => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+      try {
+        const sb = initClient();
+        const socketDown =
+          sb && sb.realtime && typeof sb.realtime.isConnected === 'function' && !sb.realtime.isConnected();
+        if (!channel || !channelReady || socketDown) {
+          await ensureRealtimeConnected();
+        }
+        if (typeof callbacks.onSilentPoll === 'function') {
+          callbacks.onSilentPoll();
+        }
+      } catch (_) {}
+    }, 22000);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      if (channel && channelReady) channel.untrack().catch(() => {});
+    } else {
+      triggerSilentWakeSync();
+    }
+  });
+
+  window.addEventListener('focus', () => {
+    triggerSilentWakeSync();
+  });
+
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) triggerSilentWakeSync();
   });
 
   window.addEventListener('pagehide', () => {
@@ -441,8 +520,10 @@
   });
 
   window.addEventListener('online', () => {
-    connectRealtimeAndSync();
+    triggerSilentWakeSync();
   });
+
+  startSilentHeartbeat();
 
   window.FitCouple = window.FitCouple || {};
   window.FitCouple.Realtime = {

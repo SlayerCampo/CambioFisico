@@ -169,16 +169,64 @@
   const lockSubmitBtn = document.getElementById('lock-submit-btn');
   const loveOverlayStackEl = document.getElementById('love-overlay-stack');
   const openMessageBtn = document.getElementById('open-message-btn');
+  const ownerModal = document.getElementById('owner-modal');
   const messageModal = document.getElementById('message-modal');
   const messageFormEl = document.getElementById('message-form');
   const messageInputEl = document.getElementById('message-text-input');
   const messageSendBtn = document.getElementById('message-send-btn');
 
+  const DEVICE_OWNER_KEY = 'fitcouple_device_owner_v1';
+  let deviceOwner = (() => {
+    try {
+      const saved = localStorage.getItem(DEVICE_OWNER_KEY);
+      return saved === 'alejandro' || saved === 'eileen' ? saved : '';
+    } catch (_) {
+      return '';
+    }
+  })();
+
   let loveBatchTimer = null;
   let isBatchShowing = false;
   let pendingOverlayQueue = [];
+  const seenMessageDbIds = new Set();
   let partnerPresence = { alejandro: null, eileen: null };
   let pendingMsgCounts = { alejandro: 0, eileen: 0 };
+
+  function getMessagePair() {
+    const sender = deviceOwner || (currentView === 'eileen' ? 'eileen' : 'alejandro');
+    const recipient = sender === 'eileen' ? 'alejandro' : 'eileen';
+    return {
+      sender,
+      recipient,
+      senderName: sender === 'eileen' ? 'Eileen' : 'Alejandro',
+      recipientName: recipient === 'eileen' ? 'Eileen' : 'Alejandro'
+    };
+  }
+
+  function setDeviceOwner(owner) {
+    if (owner !== 'alejandro' && owner !== 'eileen') return;
+    deviceOwner = owner;
+    try {
+      localStorage.setItem(DEVICE_OWNER_KEY, owner);
+    } catch (_) {}
+    if (ownerModal) closeModal(ownerModal);
+    renderApp();
+    syncMyPresence();
+    if (Realtime) {
+      if (currentView === deviceOwner) {
+        Realtime.consumePendingMessages(deviceOwner);
+      } else {
+        Realtime.refreshPendingCounts();
+      }
+    }
+    showToast('Este celular quedó configurado para ' + (owner === 'eileen' ? 'Eileen' : 'Alejandro'));
+  }
+
+  function ensureDeviceOwnerSelected() {
+    if (!deviceOwner && ownerModal) {
+      openModal(ownerModal);
+    }
+  }
 
   const origSaveAle = Storage.saveState;
   const origSaveEi = Storage.saveEileenState;
@@ -276,7 +324,16 @@
 
   function enqueueLoveMessages(messages) {
     const arr = Array.isArray(messages) ? messages : [messages];
-    const valid = arr.filter((m) => m && m.body);
+    const valid = [];
+    for (const m of arr) {
+      if (!m || !m.body) continue;
+      const dbId = m.id || m.dbId;
+      if (dbId) {
+        if (seenMessageDbIds.has(String(dbId))) continue;
+        seenMessageDbIds.add(String(dbId));
+      }
+      valid.push(m);
+    }
     if (valid.length === 0) return;
     pendingOverlayQueue.push(...valid);
     if (!isBatchShowing) {
@@ -286,11 +343,11 @@
 
   function syncMyPresence() {
     if (!Realtime) return;
-    if (currentView === 'alejandro') {
+    if (deviceOwner === 'alejandro' && currentView === 'alejandro') {
       const wId = getAleWorkoutId();
       const title = wId ? DATA.WORKOUTS[wId].title : 'Día de Descanso';
       Realtime.setPresence('alejandro', title);
-    } else if (currentView === 'eileen') {
+    } else if (deviceOwner === 'eileen' && currentView === 'eileen') {
       const w = getEileenWorkout();
       const title = w ? w.title : 'Descanso Activo';
       Realtime.setPresence('eileen', title);
@@ -311,10 +368,13 @@
   }
 
   function openMessageComposer() {
-    if (currentView !== 'alejandro' && currentView !== 'eileen') return;
-    const toName = currentView === 'alejandro' ? 'Eileen' : 'Alejandro';
-    document.getElementById('message-modal-title').textContent = 'Mensaje para ' + toName;
-    document.getElementById('message-modal-sub').textContent = 'Aparecerá flotando con sonido en la pantalla de ' + toName + ' y desaparecerá solito.';
+    if (!deviceOwner) {
+      ensureDeviceOwnerSelected();
+      return;
+    }
+    const { recipientName } = getMessagePair();
+    document.getElementById('message-modal-title').textContent = 'Mensaje para ' + recipientName;
+    document.getElementById('message-modal-sub').textContent = 'Aparecerá flotando con sonido en la pantalla de ' + recipientName + ' y desaparecerá solito.';
     messageInputEl.value = '';
     openModal(messageModal);
     setTimeout(() => messageInputEl.focus(), 120);
@@ -409,8 +469,8 @@
     renderTimerPresets();
     renderApp();
     syncMyPresence();
-    if (Realtime && (view === 'alejandro' || view === 'eileen')) {
-      Realtime.consumePendingMessages(view);
+    if (Realtime && deviceOwner && view === deviceOwner) {
+      Realtime.consumePendingMessages(deviceOwner);
     }
   }
 
@@ -427,8 +487,8 @@
     openTimerBtn.style.display = isMenu ? 'none' : 'inline-grid';
     if (openMessageBtn) {
       openMessageBtn.style.display = isMenu ? 'none' : 'inline-grid';
-      const toName = isAle ? 'Eileen' : 'Alejandro';
-      openMessageBtn.title = 'Enviar mensaje a ' + toName;
+      const { recipientName } = getMessagePair();
+      openMessageBtn.title = 'Enviar mensaje a ' + recipientName;
       openMessageBtn.setAttribute('aria-label', openMessageBtn.title);
     }
 
@@ -487,7 +547,7 @@
                 <span class="soft-pill peach">${aleTodayText}</span>
                 <span class="soft-pill mint tabular">${aleStreak} ${aleStreak === 1 ? 'día' : 'días'} racha</span>
                 ${partnerPresence.alejandro ? '<span class="soft-pill live-now"><span class="live-dot" style="width:7px;height:7px;"></span> Entrenando</span>' : ''}
-                ${pendingMsgCounts.alejandro > 0 ? `<span class="soft-pill rose">${pendingMsgCounts.alejandro} ${pendingMsgCounts.alejandro === 1 ? 'mensaje nuevo' : 'mensajes nuevos'}</span>` : ''}
+                ${deviceOwner === 'alejandro' && pendingMsgCounts.alejandro > 0 ? `<span class="soft-pill rose">${pendingMsgCounts.alejandro} ${pendingMsgCounts.alejandro === 1 ? 'mensaje nuevo' : 'mensajes nuevos'}</span>` : ''}
               </div>
             </div>
             <span class="choice-arrow">${icon('chevronRight', 18)}</span>
@@ -507,12 +567,19 @@
                 <span class="soft-pill rose">${eiTodayText}</span>
                 <span class="soft-pill mint tabular">${eiStreak} ${eiStreak === 1 ? 'día' : 'días'} racha</span>
                 ${partnerPresence.eileen ? '<span class="soft-pill live-now"><span class="live-dot" style="width:7px;height:7px;"></span> Entrenando</span>' : ''}
-                ${pendingMsgCounts.eileen > 0 ? `<span class="soft-pill rose">${pendingMsgCounts.eileen} ${pendingMsgCounts.eileen === 1 ? 'mensaje nuevo' : 'mensajes nuevos'}</span>` : ''}
+                ${deviceOwner === 'eileen' && pendingMsgCounts.eileen > 0 ? `<span class="soft-pill rose">${pendingMsgCounts.eileen} ${pendingMsgCounts.eileen === 1 ? 'mensaje nuevo' : 'mensajes nuevos'}</span>` : ''}
               </div>
             </div>
             <span class="choice-arrow">${icon('chevronRight', 18)}</span>
           </button>
         </section>
+
+        ${deviceOwner ? `
+          <div class="device-owner-bar" aria-label="Dueño de este celular">
+            <span>Este celular: <strong>${deviceOwner === 'eileen' ? 'Eileen' : 'Alejandro'}</strong></span>
+            <button type="button" class="today-reset-btn" id="change-owner-btn">Cambiar</button>
+          </div>
+        ` : ''}
 
         ${renderPwaCard()}
       </div>
@@ -1273,10 +1340,15 @@
   function bindDynamicEvents() {
     const isEileen = currentView === 'eileen';
 
-    // Home Menu Profile Cards
+    // Home Menu Profile Cards & Device Owner Switch
     mainEl.querySelectorAll('[data-choose-profile]').forEach((btn) => {
       btn.addEventListener('click', () => navigateTo(btn.getAttribute('data-choose-profile')));
     });
+
+    const changeOwnerBtn = document.getElementById('change-owner-btn');
+    if (changeOwnerBtn && ownerModal) {
+      changeOwnerBtn.addEventListener('click', () => openModal(ownerModal));
+    }
 
     // PWA Install & Offline Video Buttons
     const installBtn = document.getElementById('install-pwa-btn');
@@ -1946,18 +2018,23 @@
     });
   });
 
+  document.querySelectorAll('[data-set-owner]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setDeviceOwner(btn.getAttribute('data-set-owner'));
+    });
+  });
+
   messageFormEl.addEventListener('submit', async (e) => {
     e.preventDefault();
     const text = messageInputEl.value.trim();
     if (!text) return;
-    const sender = currentView === 'eileen' ? 'eileen' : 'alejandro';
-    const recipient = sender === 'eileen' ? 'alejandro' : 'eileen';
+    const { sender, recipient, recipientName } = getMessagePair();
     messageSendBtn.disabled = true;
     try {
       await Realtime.sendLoveMessage(sender, recipient, text);
       closeModal(messageModal);
       Confetti.launchCelebration('mini');
-      showToast('Mensaje enviado a ' + (recipient === 'eileen' ? 'Eileen' : 'Alejandro'));
+      showToast('Mensaje enviado a ' + recipientName);
     } catch (err) {
       showToast(err.message || 'No se pudo enviar el mensaje.');
     } finally {
@@ -1979,6 +2056,10 @@
       appShellEl.classList.remove('is-locked-hidden');
       renderApp();
       syncMyPresence();
+      ensureDeviceOwnerSelected();
+      if (deviceOwner && currentView === deviceOwner) {
+        Realtime.consumePendingMessages(deviceOwner);
+      }
       showToast('¡Bienvenidos! Este celular ya quedó recordado.');
     } catch (err) {
       lockErrorEl.textContent = err.message || 'Contraseña incorrecta.';
@@ -1989,9 +2070,11 @@
     }
   });
 
-  [videoModal, celebrationModal, timerModal, messageModal].forEach((m) => {
+  [videoModal, celebrationModal, timerModal, messageModal, ownerModal].forEach((m) => {
+    if (!m) return;
     m.addEventListener('click', (e) => {
       if (e.target === m) {
+        if (m === ownerModal && !deviceOwner) return;
         if (m === videoModal) closeVideoModal();
         else closeModal(m);
       }
@@ -2004,6 +2087,7 @@
       else if (celebrationModal.classList.contains('is-open')) closeModal(celebrationModal);
       else if (timerModal.classList.contains('is-open')) closeModal(timerModal);
       else if (messageModal.classList.contains('is-open')) closeModal(messageModal);
+      else if (ownerModal && ownerModal.classList.contains('is-open') && deviceOwner) closeModal(ownerModal);
     }
   });
 
@@ -2019,6 +2103,10 @@
     applyHashProfile();
     renderTimerPresets();
     renderApp();
+    syncMyPresence();
+    if (Realtime && deviceOwner && currentView === deviceOwner) {
+      Realtime.consumePendingMessages(deviceOwner);
+    }
   });
 
   // PWA Service Worker & Install Prompt Registration
@@ -2069,12 +2157,13 @@
       },
       onIncomingMessage(payload) {
         if (!payload || !payload.body) return;
-        // Only deliver & clear from DB immediately if the recipient is currently inside their section!
-        if (currentView === payload.recipient) {
+        // Strict per-device isolation: this phone NEVER reads or deletes the partner's messages!
+        if (!deviceOwner || payload.recipient !== deviceOwner) return;
+        if (currentView === deviceOwner) {
           if (payload.dbId) Realtime.ackMessage(payload.dbId);
           enqueueLoveMessages([payload]);
         } else {
-          // Keep safely stored in DB until recipient enters their section; refresh menu badge
+          // Keep safely stored in DB until the owner enters their own section; update menu badge
           Realtime.refreshPendingCounts();
         }
       },
@@ -2084,6 +2173,21 @@
       onPendingCountsChange(counts) {
         pendingMsgCounts = counts || { alejandro: 0, eileen: 0 };
         if (currentView === 'menu') renderApp();
+      },
+      onAppWake() {
+        syncMyPresence();
+        if (deviceOwner && currentView === deviceOwner) {
+          Realtime.consumePendingMessages(deviceOwner);
+        } else {
+          Realtime.refreshPendingCounts();
+        }
+      },
+      onSilentPoll() {
+        if (deviceOwner && currentView === deviceOwner) {
+          Realtime.consumePendingMessages(deviceOwner);
+        } else if (currentView === 'menu') {
+          Realtime.refreshPendingCounts();
+        }
       }
     });
   }
@@ -2100,11 +2204,12 @@
       lockScreenEl.classList.remove('is-visible');
       renderApp();
       refreshCachedVideoCount();
+      ensureDeviceOwnerSelected();
       if (Realtime && status.online) {
         await Realtime.connectRealtimeAndSync();
         syncMyPresence();
-        if (currentView === 'alejandro' || currentView === 'eileen') {
-          Realtime.consumePendingMessages(currentView);
+        if (deviceOwner && currentView === deviceOwner) {
+          Realtime.consumePendingMessages(deviceOwner);
         }
       }
     } else {

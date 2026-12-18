@@ -2210,3 +2210,98 @@ button.ex-rest-pill:active {
   from { opacity: 0; transform: translateY(-14px); }
   to { opacity: 1; transform: translateY(0); }
 }
+/* ==========================================================================
+   Device Owner Selector Modal & Discreet Menu Pill
+   ========================================================================== */
+
+.owner-modal-body {
+  text-align: center;
+  padding: 4px 2px 4px;
+}
+
+.owner-modal-title {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: 1.48rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.owner-modal-sub {
+  margin: 0 auto 16px;
+  max-width: 36ch;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.owner-choices {
+  display: grid;
+  gap: 10px;
+}
+
+.owner-choice-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 13px 14px;
+  border-radius: 18px;
+  background: var(--bg-soft);
+  border: 1.5px solid var(--border-strong);
+  text-align: left;
+}
+
+.owner-choice-btn:active {
+  transform: translateY(1px);
+  border-color: var(--accent);
+}
+
+.owner-choice-pic {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: var(--sticker-bg);
+  border: 2px solid var(--sticker-border);
+  padding: 4px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.owner-choice-pic img { width: 100%; height: 100%; object-fit: contain; }
+
+.owner-choice-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.owner-choice-text strong {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.owner-choice-text span {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.device-owner-bar {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--bg-card);
+  border: 1.5px solid var(--border);
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.device-owner-bar strong {
+  color: var(--text-primary);
+}
