@@ -172,6 +172,65 @@
   const ownerModal = document.getElementById('owner-modal');
   const messageModal = document.getElementById('message-modal');
   const weeklyReportModal = document.getElementById('weekly-report-modal');
+  const floatingTimerBarEl = document.getElementById('floating-timer-bar');
+  const ftbClockEl = document.getElementById('ftb-clock');
+  const ftbLabelEl = document.getElementById('ftb-label');
+  const timerWakeLockPillEl = document.getElementById('timer-wakelock-pill');
+  const timerVoiceBtnEl = document.getElementById('timer-voice-btn');
+
+  const EXPRESS_SET = new Set(DATA.EXPRESS_EXERCISE_IDS || []);
+  const expressModeByProfile = {
+    alejandro: Boolean(state.completedDays[todayKey] && state.completedDays[todayKey].isExpress),
+    eileen: Boolean(eileenState.completedDays[todayKey] && eileenState.completedDays[todayKey].isExpress)
+  };
+
+  let activeReportTab = 'week';
+  let reportMonthYear = new Date().getFullYear();
+  let reportMonthIdx = new Date().getMonth();
+  let selectedCalendarDateKey = todayKey;
+
+  function getVisibleExercises(workout, isExpress) {
+    if (!workout || !Array.isArray(workout.exercises)) return [];
+    if (!isExpress) return workout.exercises;
+    const filtered = workout.exercises.filter((e) => EXPRESS_SET.has(e.id));
+    return filtered.length > 0 ? filtered : workout.exercises.slice(0, 4);
+  }
+
+  function getExerciseSetCount(ex) {
+    if (!ex) return 0;
+    const setsStr = String(ex.sets || '');
+    const m = setsStr.match(/(\d+)\s*(?:×|x\b|series|vueltas|rondas|rounds)/i);
+    if (m) return Math.min(8, Math.max(0, Number(m[1])));
+    const nm = String(ex.name || '').match(/(\d+)\s*(?:vueltas|rondas|series)/i);
+    if (nm) return Math.min(8, Math.max(0, Number(nm[1])));
+    return 0;
+  }
+
+  function parseReactionBody(rawBody) {
+    const str = String(rawBody || '');
+    const m = str.match(/^\[rx:([a-z0-9_-]+)\]\s*(.*)$/i);
+    if (!m) return { reaction: null, text: str };
+    const rx = (DATA.QUICK_REACTIONS || []).find((r) => r.id === m[1]);
+    return { reaction: rx || null, text: m[2] || (rx ? rx.text : str) };
+  }
+
+  async function sendQuickReaction(rxId) {
+    if (!deviceOwner) {
+      ensureDeviceOwnerSelected();
+      return;
+    }
+    const rx = (DATA.QUICK_REACTIONS || []).find((r) => r.id === rxId);
+    if (!rx || !Realtime) return;
+    const { sender, recipient, recipientName } = getMessagePair();
+    try {
+      await Realtime.sendLoveMessage(sender, recipient, '[rx:' + rx.id + '] ' + rx.text);
+      if (messageModal && messageModal.classList.contains('is-open')) closeModal(messageModal);
+      Confetti.launchCelebration('mini');
+      showToast('Reacción "' + rx.label + '" enviada a ' + recipientName);
+    } catch (err) {
+      showToast(err.message || 'No se pudo enviar la reacción.');
+    }
+  }
   const messageFormEl = document.getElementById('message-form');
   const messageInputEl = document.getElementById('message-text-input');
   const messageSendBtn = document.getElementById('message-send-btn');
@@ -270,18 +329,23 @@
 
   function buildLoveCardEl(msg, delayMs) {
     const senderName = msg.sender === 'eileen' ? 'Eileen' : 'Alejandro';
+    const parsed = parseReactionBody(msg.body);
+    const isRx = Boolean(parsed.reaction);
+    const badgeSrc = isRx ? parsed.reaction.badge : './assets/stickers/badge-heart.png';
+    const titlePrefix = isRx ? 'Reacción de ' : 'Mensaje de ';
     const card = document.createElement('div');
-    card.className = 'love-toast-card';
+    card.className = 'love-toast-card' + (isRx ? ' is-reaction' : '');
     card.style.animationDelay = delayMs + 'ms';
     card.innerHTML =
-      '<img src="./assets/stickers/badge-heart.png" alt="" class="love-overlay-ico" />' +
+      '<img src="' + badgeSrc + '" alt="" class="love-overlay-ico" />' +
       '<div class="love-overlay-body">' +
         '<div class="love-toast-head">' +
-          '<span class="love-overlay-from">Mensaje de ' + senderName + '</span>' +
+          '<span class="love-overlay-from">' + titlePrefix + senderName + '</span>' +
           '<span class="love-toast-time">' + formatShortTime(msg.created_at || msg.createdAt) + '</span>' +
         '</div>' +
-        '<div class="love-overlay-text">' + escapeHtml(msg.body) + '</div>' +
+        '<div class="love-overlay-text">' + escapeHtml(parsed.text) + '</div>' +
       '</div>';
+    if (isRx) Confetti.launchCelebration('mini');
     return card;
   }
 
@@ -378,10 +442,14 @@
     const info = partnerPresence[partnerId];
     if (!info) return '';
     const name = partnerId === 'eileen' ? 'Eileen' : 'Alejandro';
+    const rxHtml = (DATA.QUICK_REACTIONS || [])
+      .map((r) => '<button type="button" class="live-rx-chip" data-live-rx="' + r.id + '"><img src="' + r.badge + '" alt="" /><span>' + r.label + '</span></button>')
+      .join('');
     return '<div class="live-training-banner" role="status">' +
       '<span class="live-left"><span class="live-dot" aria-hidden="true"></span>' +
       '<span><strong>' + name + '</strong> está entrenando · ' + escapeHtml(info.workout) + '</span></span>' +
-      '<button type="button" class="live-reply-btn" data-open-live-msg="1">Mandar mensaje</button>' +
+      '<button type="button" class="live-reply-btn" data-open-live-msg="1">Mensaje</button>' +
+      '<div class="live-reactions-row">' + rxHtml + '</div>' +
       '</div>';
   }
 
@@ -526,17 +594,20 @@
     }
   }
 
-  function computeMenuProgress(workout, dayLog, isCompletedToday) {
+  function computeMenuProgress(workout, dayLog, doneInfo) {
     if (!workout || !Array.isArray(workout.exercises) || workout.exercises.length === 0) return null;
-    const total = workout.exercises.length;
+    const isExpress = Boolean(doneInfo && doneInfo.isExpress);
+    const list = getVisibleExercises(workout, isExpress);
+    const total = list.length;
     const checked = (dayLog && dayLog.checked) || {};
-    const done = workout.exercises.filter((ex) => checked[ex.id]).length;
-    const pct = Math.round((done / total) * 100);
+    const done = list.filter((ex) => checked[ex.id]).length;
+    const pct = total > 0 ? Math.round((done / total) * 100) : 0;
     return {
       done,
       total,
       pct,
-      isComplete: Boolean(isCompletedToday) || (done === total && total > 0)
+      isExpress,
+      isComplete: Boolean(doneInfo) || (done === total && total > 0)
     };
   }
 
@@ -596,7 +667,29 @@
     const eiProgress = computeMenuProgress(eiWorkout, eiLog, eiDoneInfo);
 
     const weekDates = Storage.getCurrentWeekDates();
-    const weeklyReport = Report ? Report.buildWeeklyComparison(state, eileenState, weekDates, DATA) : null;
+    const coupleStreak = Storage.getCoupleStreakInfo(state, eileenState);
+    const coupleStatusText = coupleStreak.bothDoneToday
+      ? '¡Combo de hoy logrado entre los dos!'
+      : coupleStreak.aleDoneToday
+      ? 'Hoy completó Alejandro · Falta Eileen para el combo'
+      : coupleStreak.eiDoneToday
+      ? 'Hoy completó Eileen · Falta Alejandro para el combo'
+      : 'Si ambos completan hoy suman un día juntos';
+
+    const coupleStreakHtml = `
+      <section class="couple-streak-card ${coupleStreak.bothDoneToday ? 'is-both-done' : ''}" aria-label="Racha en pareja">
+        <div class="cs-left">
+          <img src="./assets/stickers/badge-heart.png" alt="" decoding="async" />
+          <div>
+            <div class="cs-title">Racha en Pareja · ${coupleStreak.streak} ${coupleStreak.streak === 1 ? 'día' : 'días'} juntos</div>
+            <div class="cs-sub">${coupleStatusText}</div>
+          </div>
+        </div>
+        <span class="cs-badge tabular">${coupleStreak.totalCoupleDays} combos</span>
+      </section>
+    `;
+
+    const weeklyReport = Report ? Report.buildWeeklyComparison(state, eileenState, weekDates, DATA, Storage) : null;
     const isWeekendReportDay = todayDow === 6 || todayDow === 0;
     const weeklyReportCardHtml = weeklyReport
       ? isWeekendReportDay
@@ -638,6 +731,8 @@
           <h1 class="home-title">Alejandro <span class="amp">&amp;</span> Eileen</h1>
           <p class="home-sub">Elige tu perfil para abrir tu rutina, cronómetro y hábitos de hoy.</p>
         </section>
+
+        ${coupleStreakHtml}
 
         <section class="menu-options" aria-label="Seleccionar perfil">
           <button type="button" class="menu-choice-card is-alejandro" data-choose-profile="alejandro">
@@ -774,10 +869,15 @@
     const { streak, totalWorkouts } = Storage.getStreakInfo(state);
     const weekDates = Storage.getCurrentWeekDates();
 
+    const isExpress = readOnly
+      ? Boolean(state.completedDays[todayKey] && state.completedDays[todayKey].isExpress)
+      : Boolean(expressModeByProfile.alejandro);
+    const displayExercises = workout ? getVisibleExercises(workout, isExpress) : [];
+
     let progressHtml = '';
     if (workout) {
-      const total = workout.exercises.length;
-      const done = workout.exercises.filter((ex) => dayLog.checked[ex.id]).length;
+      const total = displayExercises.length;
+      const done = displayExercises.filter((ex) => dayLog.checked[ex.id]).length;
       const pct = total > 0 ? Math.round((done / total) * 100) : 0;
       const isComplete = done === total && total > 0;
       progressHtml = `
@@ -785,7 +885,7 @@
           <div class="progress-meta">
             <span class="progress-label">
               ${icon(isComplete ? 'trophy' : 'zap', 15)}
-              <span>${isComplete ? 'Rutina lista para cerrar el día' : workout.title}</span>
+              <span>${isComplete ? 'Rutina lista para cerrar el día' : (isExpress ? 'Express 30m · ' + workout.title : workout.title)}</span>
             </span>
             <span class="progress-count tabular">${done} / ${total} ejercicios · ${pct}%</span>
           </div>
@@ -912,12 +1012,28 @@
           </div>
         </section>
 
+        ${
+          !readOnly
+            ? `
+              <div class="express-bar ${isExpress ? 'is-express' : ''}">
+                <div class="express-info">
+                  <div class="express-title">${icon('bolt', 14)} <span>${isExpress ? 'Modo Express Activo (30 min)' : '¿Poco tiempo hoy? Modo Express (30m)'}</span></div>
+                  <div class="express-sub">${isExpress ? `Solo los ${displayExercises.length} ejercicios esenciales para salvar tu racha y quedar registrado en estadísticas.` : 'Reduce la rutina a los 4 ejercicios clave para no perder la racha.'}</div>
+                </div>
+                <button type="button" class="express-toggle-btn" id="toggle-express-btn">${isExpress ? 'Ver completa' : 'Activar 30m'}</button>
+              </div>
+            `
+            : isExpress
+            ? `<div class="express-bar is-express"><div class="express-info"><div class="express-title">${icon('bolt', 14)} <span>Entreno en Modo Express (30 min)</span></div></div></div>`
+            : ''
+        }
+
         <div class="section-header">
-          <h3 class="section-title">${icon('dumbbell', 15)} <span>Ejercicios del día</span></h3>
-          <span class="section-subtitle">${workout.exercises.length} bloques</span>
+          <h3 class="section-title">${icon('dumbbell', 15)} <span>${isExpress ? 'Ejercicios esenciales (30m)' : 'Ejercicios del día'}</span></h3>
+          <span class="section-subtitle">${displayExercises.length} bloques</span>
         </div>
         <div class="exercise-list">
-          ${workout.exercises.map((ex, idx) => renderExerciseCard(ex, idx, dayLog, state.exerciseNotes, readOnly)).join('')}
+          ${displayExercises.map((ex, idx) => renderExerciseCard(ex, idx, dayLog, state.exerciseNotes, readOnly)).join('')}
         </div>
 
         ${readOnly ? `
@@ -986,10 +1102,15 @@
     const weekDates = Storage.getCurrentWeekDates();
     const isViewingToday = eileenSelectedDow === todayDow;
 
+    const isExpress = readOnly
+      ? Boolean(eileenState.completedDays[todayKey] && eileenState.completedDays[todayKey].isExpress)
+      : Boolean(expressModeByProfile.eileen);
+    const displayExercises = workout ? getVisibleExercises(workout, isExpress) : [];
+
     let progressHtml = '';
     if (workout) {
-      const total = workout.exercises.length;
-      const done = workout.exercises.filter((ex) => dayLog.checked[ex.id]).length;
+      const total = displayExercises.length;
+      const done = displayExercises.filter((ex) => dayLog.checked[ex.id]).length;
       const pct = total > 0 ? Math.round((done / total) * 100) : 0;
       const isComplete = done === total && total > 0;
       progressHtml = `
@@ -997,7 +1118,7 @@
           <div class="progress-meta">
             <span class="progress-label">
               ${icon(isComplete ? 'trophy' : 'heartFilled', 15)}
-              <span>${isComplete ? 'Rutina lista para cerrar el día' : workout.title}</span>
+              <span>${isComplete ? 'Rutina lista para cerrar el día' : (isExpress ? 'Express 30m · ' + workout.title : workout.title)}</span>
             </span>
             <span class="progress-count tabular">${done} / ${total} ejercicios · ${pct}%</span>
           </div>
@@ -1102,12 +1223,28 @@
           </div>
         </section>
 
+        ${
+          !readOnly
+            ? `
+              <div class="express-bar ${isExpress ? 'is-express' : ''}">
+                <div class="express-info">
+                  <div class="express-title">${icon('bolt', 14)} <span>${isExpress ? 'Modo Express Activo (30 min)' : '¿Poco tiempo hoy? Modo Express (30m)'}</span></div>
+                  <div class="express-sub">${isExpress ? `Solo los ${displayExercises.length} bloques clave para salvar tu racha y quedar en el resumen semanal.` : 'Versión corta de 30 minutos con los ejercicios esenciales.'}</div>
+                </div>
+                <button type="button" class="express-toggle-btn" id="toggle-express-btn">${isExpress ? 'Ver completa' : 'Activar 30m'}</button>
+              </div>
+            `
+            : isExpress
+            ? `<div class="express-bar is-express"><div class="express-info"><div class="express-title">${icon('bolt', 14)} <span>Entreno en Modo Express (30 min)</span></div></div></div>`
+            : ''
+        }
+
         <div class="section-header">
-          <h3 class="section-title">${icon('heart', 15)} <span>Rutina del ${workout.dayName}</span></h3>
-          <span class="section-subtitle">${workout.exercises.length} bloques</span>
+          <h3 class="section-title">${icon('heart', 15)} <span>${isExpress ? 'Esenciales del ' + workout.dayName + ' (30m)' : 'Rutina del ' + workout.dayName}</span></h3>
+          <span class="section-subtitle">${displayExercises.length} bloques</span>
         </div>
         <div class="exercise-list">
-          ${workout.exercises.map((ex, idx) => renderExerciseCard(ex, idx, dayLog, eileenState.exerciseNotes, readOnly)).join('')}
+          ${displayExercises.map((ex, idx) => renderExerciseCard(ex, idx, dayLog, eileenState.exerciseNotes, readOnly)).join('')}
         </div>
 
         ${readOnly ? `
@@ -1204,6 +1341,25 @@
               ${restPillHtml}
             </div>
             <p class="ex-note">${ex.note}</p>
+            ${(() => {
+              const totalSets = getExerciseSetCount(ex);
+              if (totalSets <= 1) return '';
+              const rawDone = dayLog.setsDone && typeof dayLog.setsDone[ex.id] === 'number'
+                ? dayLog.setsDone[ex.id]
+                : (isChecked ? totalSets : 0);
+              const doneSets = Math.min(totalSets, Math.max(0, rawDone));
+              let bubbles = '';
+              for (let s = 1; s <= totalSets; s++) {
+                const filled = s <= doneSets;
+                bubbles += `<button type="button" class="set-bubble tabular ${filled ? 'is-done' : ''} ${readOnly ? 'is-readonly' : ''}" data-set-bubble="${ex.id}" data-set-num="${s}" data-set-total="${totalSets}" ${readOnly ? 'disabled' : ''} aria-label="Serie ${s} de ${totalSets}">${filled ? icon('check', 13) : s}</button>`;
+              }
+              return `
+                <div class="set-bubbles-row">
+                  <span class="set-bubbles-label">Series (${doneSets}/${totalSets}):</span>
+                  <div class="set-bubbles-list">${bubbles}</div>
+                </div>
+              `;
+            })()}
           </div>
         </div>
 
@@ -1575,28 +1731,112 @@
       });
     });
 
+    // Express 30-min Mode Toggle
+    const expressToggleBtn = document.getElementById('toggle-express-btn');
+    if (expressToggleBtn) {
+      expressToggleBtn.addEventListener('click', () => {
+        if (readOnly) return;
+        const key = isEileen ? 'eileen' : 'alejandro';
+        expressModeByProfile[key] = !expressModeByProfile[key];
+        showToast(expressModeByProfile[key] ? 'Modo Express (30 min) activado' : 'Rutina completa restaurada');
+        renderApp();
+      });
+    }
+
+    // Live Partner Banner 1-Tap Reactions
+    mainEl.querySelectorAll('[data-live-rx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sendQuickReaction(btn.getAttribute('data-live-rx'));
+      });
+    });
+
+    // Set Bubbles (tap to track each set + auto-start non-intrusive floating rest timer!)
+    mainEl.querySelectorAll('[data-set-bubble]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (readOnly) return;
+        const exId = btn.getAttribute('data-set-bubble');
+        const setNum = Number(btn.getAttribute('data-set-num'));
+        const totalSets = Number(btn.getAttribute('data-set-total'));
+        const exObj = findExerciseById(exId);
+
+        const log = isEileen
+          ? Storage.ensureEileenDayLog(eileenState, todayKey)
+          : Storage.ensureDayLog(state, todayKey);
+
+        const prev = typeof log.setsDone[exId] === 'number'
+          ? log.setsDone[exId]
+          : (log.checked[exId] ? totalSets : 0);
+        const next = setNum === prev ? setNum - 1 : setNum;
+        log.setsDone[exId] = next;
+        log.checked[exId] = next >= totalSets;
+        if (next > 0 && !log.startedAt) log.startedAt = new Date().toISOString();
+
+        if (isEileen) {
+          Storage.saveEileenState(eileenState);
+          const w = getEileenWorkout();
+          const list = w ? getVisibleExercises(w, expressModeByProfile.eileen) : [];
+          if (log.checked[exId] && list.length > 0 && list.every((e) => log.checked[e.id])) {
+            Confetti.launchCelebration('mini');
+            showToast('¡Todos los ejercicios completados! Ya puedes cerrar el día.');
+          }
+        } else {
+          Storage.saveState(state);
+          const wId = getAleWorkoutId();
+          const w = wId ? DATA.WORKOUTS[wId] : null;
+          const list = w ? getVisibleExercises(w, expressModeByProfile.alejandro) : [];
+          if (log.checked[exId] && list.length > 0 && list.every((e) => log.checked[e.id])) {
+            Confetti.launchCelebration('mini');
+            showToast('¡Todos los ejercicios marcados! Ya puedes terminar el día.');
+          }
+        }
+
+        // Start compact floating rest timer automatically between sets (without blocking the screen!)
+        if (next > prev && next < totalSets) {
+          const restSec = exObj && exObj.restSec > 0 ? exObj.restSec : 90;
+          const restLabel = restSec >= 120 ? ('Descanso ' + (restSec / 60) + ' min') : ('Descanso ' + restSec + 's');
+          workoutTimer.resetToPreset({
+            label: restLabel + ' · Serie ' + next + '/' + totalSets,
+            mode: 'countdown',
+            workSec: restSec,
+            restSec: 0,
+            rounds: 1
+          });
+          workoutTimer.start();
+        }
+
+        renderApp();
+      });
+    });
+
     // Shared Exercise Check Toggle (routes strictly to active profile storage)
     mainEl.querySelectorAll('[data-toggle-ex]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (readOnly) return;
         const exId = btn.getAttribute('data-toggle-ex');
+        const exObj = findExerciseById(exId);
+        const totalSets = getExerciseSetCount(exObj);
         if (isEileen) {
           const log = Storage.ensureEileenDayLog(eileenState, todayKey);
           log.checked[exId] = !log.checked[exId];
+          if (totalSets > 1) log.setsDone[exId] = log.checked[exId] ? totalSets : 0;
           if (log.checked[exId] && !log.startedAt) log.startedAt = new Date().toISOString();
           Storage.saveEileenState(eileenState);
           const w = getEileenWorkout();
-          if (log.checked[exId] && w && w.exercises.every((e) => log.checked[e.id])) {
+          const list = w ? getVisibleExercises(w, expressModeByProfile.eileen) : [];
+          if (log.checked[exId] && list.length > 0 && list.every((e) => log.checked[e.id])) {
             Confetti.launchCelebration('mini');
             showToast('¡Todos los ejercicios completados! Ya puedes cerrar el día.');
           }
         } else {
           const log = Storage.ensureDayLog(state, todayKey);
           log.checked[exId] = !log.checked[exId];
+          if (totalSets > 1) log.setsDone[exId] = log.checked[exId] ? totalSets : 0;
           if (log.checked[exId] && !log.startedAt) log.startedAt = new Date().toISOString();
           Storage.saveState(state);
           const wId = getAleWorkoutId();
-          if (log.checked[exId] && wId && DATA.WORKOUTS[wId].exercises.every((e) => log.checked[e.id])) {
+          const w = wId ? DATA.WORKOUTS[wId] : null;
+          const list = w ? getVisibleExercises(w, expressModeByProfile.alejandro) : [];
+          if (log.checked[exId] && list.length > 0 && list.every((e) => log.checked[e.id])) {
             Confetti.launchCelebration('mini');
             showToast('¡Todos los ejercicios marcados! Ya puedes terminar el día.');
           }
@@ -1687,34 +1927,40 @@
         if (readOnly) return;
         if (isEileen) {
           const workout = getEileenWorkout() || DATA.EILEEN_DAYS[1];
+          const isExpress = Boolean(expressModeByProfile.eileen);
+          const activeList = getVisibleExercises(workout, isExpress);
           const log = Storage.ensureEileenDayLog(eileenState, todayKey);
-          const doneCount = workout.exercises.filter((e) => log.checked[e.id]).length;
+          const doneCount = activeList.filter((e) => log.checked[e.id]).length;
           eileenState.completedDays[todayKey] = {
             dayIndex: workout.dayIndex,
             workoutTitle: workout.title,
+            isExpress,
             startedAt: log.startedAt || null,
             completedAt: new Date().toISOString(),
             doneCount,
-            totalCount: workout.exercises.length
+            totalCount: activeList.length
           };
           Storage.saveEileenState(eileenState);
           renderApp();
-          openCelebrationModal('eileen', workout, doneCount);
+          openCelebrationModal('eileen', workout, doneCount, activeList.length, isExpress);
         } else {
           const wId = getAleWorkoutId() || 'push';
           const workout = DATA.WORKOUTS[wId];
+          const isExpress = Boolean(expressModeByProfile.alejandro);
+          const activeList = getVisibleExercises(workout, isExpress);
           const log = Storage.ensureDayLog(state, todayKey);
-          const doneCount = workout.exercises.filter((e) => log.checked[e.id]).length;
+          const doneCount = activeList.filter((e) => log.checked[e.id]).length;
           state.completedDays[todayKey] = {
             workoutId: wId,
+            isExpress,
             startedAt: log.startedAt || null,
             completedAt: new Date().toISOString(),
             doneCount,
-            totalCount: workout.exercises.length
+            totalCount: activeList.length
           };
           Storage.saveState(state);
           renderApp();
-          openCelebrationModal('alejandro', workout, doneCount);
+          openCelebrationModal('alejandro', workout, doneCount, activeList.length, isExpress);
         }
       });
     }
@@ -1740,11 +1986,15 @@
         if (isEileen) {
           const log = Storage.ensureEileenDayLog(eileenState, todayKey);
           log.checked = {};
+          log.setsDone = {};
+          delete log.startedAt;
           delete eileenState.completedDays[todayKey];
           Storage.saveEileenState(eileenState);
         } else {
           const log = Storage.ensureDayLog(state, todayKey);
           log.checked = {};
+          log.setsDone = {};
+          delete log.startedAt;
           delete state.completedDays[todayKey];
           Storage.saveState(state);
         }
@@ -1845,6 +2095,7 @@
     modalEl.classList.add('is-open');
     modalEl.setAttribute('aria-hidden', 'false');
     document.body.style.overflow = 'hidden';
+    if (modalEl === timerModal) updateTimerUI();
   }
 
   function closeModal(modalEl) {
@@ -1853,6 +2104,7 @@
     if (!document.querySelector('.modal-backdrop.is-open')) {
       document.body.style.overflow = '';
     }
+    if (modalEl === timerModal) updateTimerUI();
   }
 
   function renderVideoVariantTabs() {
@@ -1959,11 +2211,43 @@
 
   function renderWeeklyReportModalContent() {
     if (!Report || !weeklyReportModal) return;
-    const weekDates = Storage.getCurrentWeekDates();
-    const report = Report.buildWeeklyComparison(state, eileenState, weekDates, DATA);
-    const isWeekend = todayDow === 6 || todayDow === 0;
     const subEl = document.getElementById('weekly-report-sub');
     const bodyEl = document.getElementById('weekly-report-body');
+
+    weeklyReportModal.querySelectorAll('[data-report-tab]').forEach((btn) => {
+      const active = btn.getAttribute('data-report-tab') === activeReportTab;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+
+    if (activeReportTab === 'month') {
+      const monthly = Report.buildMonthlyComparison(state, eileenState, reportMonthYear, reportMonthIdx, DATA, Storage);
+      if (subEl) subEl.textContent = `Calendario y métricas de ${monthly.monthTitle}`;
+      if (bodyEl) {
+        bodyEl.innerHTML = Report.renderMonthlyModalHtml(monthly, icon, selectedCalendarDateKey);
+        bodyEl.querySelectorAll('[data-month-delta]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const delta = Number(btn.getAttribute('data-month-delta'));
+            const d = new Date(reportMonthYear, reportMonthIdx + delta, 1);
+            reportMonthYear = d.getFullYear();
+            reportMonthIdx = d.getMonth();
+            selectedCalendarDateKey = '';
+            renderWeeklyReportModalContent();
+          });
+        });
+        bodyEl.querySelectorAll('[data-cal-date]').forEach((cell) => {
+          cell.addEventListener('click', () => {
+            selectedCalendarDateKey = cell.getAttribute('data-cal-date');
+            renderWeeklyReportModalContent();
+          });
+        });
+      }
+      return;
+    }
+
+    const weekDates = Storage.getCurrentWeekDates();
+    const report = Report.buildWeeklyComparison(state, eileenState, weekDates, DATA, Storage);
+    const isWeekend = todayDow === 6 || todayDow === 0;
     if (subEl) {
       subEl.textContent = isWeekend
         ? `${report.rangeSubtitle} · ¡Resumen de fin de semana!`
@@ -1981,7 +2265,7 @@
     if (Realtime) Realtime.pullProfiles();
   }
 
-  function openCelebrationModal(who, workout, doneCount) {
+  function openCelebrationModal(who, workout, doneCount, totalOverride, isExpress) {
     const isEileen = who === 'eileen';
     const targetState = isEileen ? eileenState : state;
     const { streak, totalWorkouts } = Storage.getStreakInfo(targetState);
@@ -1999,7 +2283,8 @@
       ? '¡Lo lograste, Eileen!'
       : '¡Entreno Completado!';
     document.getElementById('celebration-msg').textContent = msg;
-    document.getElementById('celebration-sub').textContent = `${workout.title} · ${doneCount}/${workout.exercises.length} ejercicios completados`;
+    const totalCnt = totalOverride || workout.exercises.length;
+    document.getElementById('celebration-sub').textContent = `${isExpress ? 'Modo Express 30m · ' : ''}${workout.title} · ${doneCount}/${totalCnt} ejercicios completados`;
     document.getElementById('cel-streak-val').textContent = `${streak} ${streak === 1 ? 'día' : 'días'}`;
     document.getElementById('cel-total-val').textContent = `${totalWorkouts}`;
 
@@ -2109,6 +2394,29 @@
 
     openTimerBtn.classList.toggle('timer-active', timerState.running);
 
+    if (timerWakeLockPillEl) {
+      timerWakeLockPillEl.style.display = timerState.running && timerState.wakeLockActive ? 'inline-flex' : 'none';
+    }
+
+    if (timerVoiceBtnEl) {
+      timerVoiceBtnEl.style.display = timerState.voiceSupported ? 'inline-grid' : 'none';
+      timerVoiceBtnEl.classList.toggle('is-off', !timerState.voiceEnabled);
+      timerVoiceBtnEl.innerHTML = timerState.voiceEnabled ? icon('mic', 18) : icon('micOff', 18);
+      timerVoiceBtnEl.title = timerState.voiceEnabled ? 'Guía por voz activa (toca para silenciar)' : 'Guía por voz desactivada';
+    }
+
+    if (floatingTimerBarEl && ftbClockEl && ftbLabelEl) {
+      const showFloat = timerState.running && (!timerModal || !timerModal.classList.contains('is-open'));
+      floatingTimerBarEl.classList.toggle('is-visible', showFloat);
+      if (showFloat) {
+        ftbClockEl.textContent = Timer.formatMMSS(timerState.remainingSec);
+        ftbLabelEl.textContent =
+          timerState.preset.mode === 'hiit'
+            ? (timerState.phase === 'work' ? timerState.currentExerciseName : 'Descanso HIIT')
+            : timerState.preset.label;
+      }
+    }
+
     const presets = getActivePresets();
     document.querySelectorAll('[data-timer-preset]').forEach((btn) => {
       const p = presets.find((x) => x.id === btn.getAttribute('data-timer-preset'));
@@ -2154,12 +2462,52 @@
 
   document.getElementById('timer-toggle-btn').addEventListener('click', () => workoutTimer.toggle());
   document.getElementById('timer-reset-btn').addEventListener('click', () => workoutTimer.resetToPreset(workoutTimer.preset));
+  if (timerVoiceBtnEl) {
+    timerVoiceBtnEl.addEventListener('click', () => {
+      const on = workoutTimer.toggleVoice();
+      showToast(on ? 'Guía por voz activada' : 'Guía por voz silenciada');
+    });
+  }
+
   document.getElementById('timer-mute-btn').addEventListener('click', () => {
     workoutTimer.muted = !workoutTimer.muted;
     const muteBtn = document.getElementById('timer-mute-btn');
     muteBtn.style.opacity = workoutTimer.muted ? '0.45' : '1';
     showToast(workoutTimer.muted ? 'Sonido silenciado' : 'Sonido activado');
   });
+
+  const ftbOpenBtn = document.getElementById('ftb-open-btn');
+  if (ftbOpenBtn) {
+    ftbOpenBtn.addEventListener('click', () => {
+      renderTimerPresets();
+      openModal(timerModal);
+    });
+  }
+  const ftbPlusBtn = document.getElementById('ftb-plus-btn');
+  if (ftbPlusBtn) {
+    ftbPlusBtn.addEventListener('click', () => workoutTimer.addSeconds(15));
+  }
+  const ftbStopBtn = document.getElementById('ftb-stop-btn');
+  if (ftbStopBtn) {
+    ftbStopBtn.addEventListener('click', () => {
+      workoutTimer.resetToPreset(workoutTimer.preset);
+    });
+  }
+
+  document.querySelectorAll('[data-quick-rx]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sendQuickReaction(btn.getAttribute('data-quick-rx'));
+    });
+  });
+
+  if (weeklyReportModal) {
+    weeklyReportModal.querySelectorAll('[data-report-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeReportTab = btn.getAttribute('data-report-tab') || 'week';
+        renderWeeklyReportModalContent();
+      });
+    });
+  }
 
   loveOverlayStackEl.addEventListener('click', () => {
     if (isBatchShowing) dismissCurrentLoveBatch();

@@ -1,5 +1,46 @@
 (function () {
+  const VOICE_PREF_KEY = 'fitcouple_timer_voice_v1';
   let audioCtx = null;
+  let cachedEsVoice = null;
+
+  function pickSpanishVoice() {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+    if (cachedEsVoice) return cachedEsVoice;
+    try {
+      const voices = window.speechSynthesis.getVoices() || [];
+      cachedEsVoice =
+        voices.find((v) => /^es-(co|mx|419|us)/i.test(v.lang)) ||
+        voices.find((v) => /^es/i.test(v.lang)) ||
+        null;
+      return cachedEsVoice;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    try {
+      window.speechSynthesis.onvoiceschanged = () => {
+        cachedEsVoice = null;
+        pickSpanishVoice();
+      };
+    } catch (_) {}
+  }
+
+  function speakText(text, interrupt = true) {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text) return;
+    try {
+      if (interrupt) window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(String(text));
+      utter.lang = 'es-CO';
+      utter.rate = 1.04;
+      utter.pitch = 1.02;
+      utter.volume = 0.95;
+      const v = pickSpanishVoice();
+      if (v) utter.voice = v;
+      window.speechSynthesis.speak(utter);
+    } catch (_) {}
+  }
 
   function playCue(freq = 880, duration = 0.14, count = 1, vibratePattern = null) {
     try {
@@ -36,6 +77,29 @@
       this.onUpdate = onUpdate;
       this.intervalId = null;
       this.muted = false;
+      this.voiceSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+      this.voiceEnabled = (() => {
+        try {
+          const saved = localStorage.getItem(VOICE_PREF_KEY);
+          return saved === null ? true : saved === '1';
+        } catch (_) {
+          return true;
+        }
+      })();
+
+      this.wakeLockSupported =
+        typeof navigator !== 'undefined' && 'wakeLock' in navigator && typeof navigator.wakeLock.request === 'function';
+      this.wakeLockSentinel = null;
+      this.wakeLockActive = false;
+
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible' && this.running) {
+            this.acquireWakeLock();
+          }
+        });
+      }
+
       this.resetToPreset({
         label: 'Descanso 90s',
         mode: 'countdown',
@@ -43,6 +107,54 @@
         restSec: 0,
         rounds: 1
       });
+    }
+
+    async acquireWakeLock() {
+      if (!this.wakeLockSupported || this.wakeLockSentinel) return;
+      try {
+        const sentinel = await navigator.wakeLock.request('screen');
+        this.wakeLockSentinel = sentinel;
+        this.wakeLockActive = true;
+        sentinel.addEventListener('release', () => {
+          this.wakeLockSentinel = null;
+          this.wakeLockActive = false;
+          this.emit();
+        });
+        this.emit();
+      } catch (_) {
+        this.wakeLockActive = false;
+      }
+    }
+
+    async releaseWakeLock() {
+      if (!this.wakeLockSentinel) {
+        this.wakeLockActive = false;
+        return;
+      }
+      try {
+        await this.wakeLockSentinel.release();
+      } catch (_) {}
+      this.wakeLockSentinel = null;
+      this.wakeLockActive = false;
+    }
+
+    toggleVoice() {
+      this.voiceEnabled = !this.voiceEnabled;
+      try {
+        localStorage.setItem(VOICE_PREF_KEY, this.voiceEnabled ? '1' : '0');
+      } catch (_) {}
+      if (!this.voiceEnabled && this.voiceSupported) {
+        try { window.speechSynthesis.cancel(); } catch (_) {}
+      } else if (this.voiceEnabled) {
+        this.announce('Guía por voz activada');
+      }
+      this.emit();
+      return this.voiceEnabled;
+    }
+
+    announce(text, interrupt = true) {
+      if (this.muted || !this.voiceEnabled || !this.voiceSupported) return;
+      speakText(text, interrupt);
     }
 
     resetToPreset(preset) {
@@ -55,6 +167,17 @@
       this.phaseTotalSec = preset.workSec;
       this.running = false;
       this.endTimestamp = null;
+      this.emit();
+    }
+
+    addSeconds(deltaSec) {
+      const delta = Number(deltaSec) || 0;
+      if (!delta || this.phase === 'done') return;
+      this.remainingSec = Math.max(5, this.remainingSec + delta);
+      this.phaseTotalSec = Math.max(this.phaseTotalSec, this.remainingSec);
+      if (this.running) {
+        this.endTimestamp = Date.now() + this.remainingSec * 1000;
+      }
       this.emit();
     }
 
@@ -71,9 +194,26 @@
 
     start() {
       if (this.running) return;
+      const isFreshStart =
+        this.phase === 'work' &&
+        this.currentRound === 1 &&
+        this.currentExerciseIdx === 0 &&
+        this.remainingSec === this.preset.workSec;
+
       this.running = true;
       this.endTimestamp = Date.now() + this.remainingSec * 1000;
+      this.acquireWakeLock();
       if (!this.muted) playCue(660, 0.08, 1, 40);
+
+      if (isFreshStart) {
+        const exercises = this.preset.exercises || [];
+        if (this.preset.mode === 'hiit' && exercises[0]) {
+          this.announce(`¡Vamos! ${exercises[0]}`);
+        } else if (this.preset.mode === 'rounds') {
+          this.announce('¡Round uno, vamos!');
+        }
+      }
+
       this.intervalId = setInterval(() => this.tick(), 200);
       this.emit();
     }
@@ -86,6 +226,10 @@
         this.intervalId = null;
       }
       this.remainingSec = Math.max(0, Math.ceil((this.endTimestamp - Date.now()) / 1000));
+      this.releaseWakeLock();
+      if (this.voiceSupported) {
+        try { window.speechSynthesis.cancel(); } catch (_) {}
+      }
       this.emit();
     }
 
@@ -95,6 +239,7 @@
         clearInterval(this.intervalId);
         this.intervalId = null;
       }
+      this.releaseWakeLock();
     }
 
     tick() {
@@ -103,6 +248,7 @@
         this.remainingSec = rem;
         if (rem <= 3 && rem > 0 && !this.muted) {
           playCue(540, 0.07, 1, 25);
+          this.announce(String(rem), true);
         }
         if (rem === 0) {
           this.advancePhase();
@@ -130,24 +276,25 @@
           }
 
           if (isLastExInRound) {
-            // Between rounds rest (e.g., 2 min)
             const rr = this.preset.roundRestSec || 120;
             this.phase = 'round-rest';
             this.remainingSec = rr;
             this.phaseTotalSec = rr;
             this.endTimestamp = Date.now() + rr * 1000;
             if (!this.muted) playCue(740, 0.15, 2, [80, 60, 80]);
+            this.announce(`Fin de la ronda ${this.currentRound}. Descansa y toma agua.`);
             this.emit();
             return;
           }
 
-          // Rest between exercises within round
           const er = this.preset.restSec || 30;
+          const nextName = exList[this.currentExerciseIdx + 1] || '';
           this.phase = 'rest';
           this.remainingSec = er;
           this.phaseTotalSec = er;
           this.endTimestamp = Date.now() + er * 1000;
           if (!this.muted) playCue(720, 0.12, 2, [60, 50, 60]);
+          this.announce(nextName ? `Descansa. Siguiente: ${nextName}` : 'Descansa');
           this.emit();
           return;
         }
@@ -159,6 +306,8 @@
           this.phaseTotalSec = this.preset.workSec;
           this.endTimestamp = Date.now() + this.preset.workSec * 1000;
           if (!this.muted) playCue(920, 0.14, 2, [100]);
+          const curName = exList[this.currentExerciseIdx] || '';
+          this.announce(curName ? `¡Vamos! ${curName}` : '¡Vamos!');
           this.emit();
           return;
         }
@@ -171,6 +320,8 @@
           this.phaseTotalSec = this.preset.workSec;
           this.endTimestamp = Date.now() + this.preset.workSec * 1000;
           if (!this.muted) playCue(960, 0.16, 2, [120, 60, 120]);
+          const firstName = exList[0] || '';
+          this.announce(firstName ? `Ronda ${this.currentRound}. ¡Vamos! ${firstName}` : `¡Ronda ${this.currentRound}, vamos!`);
           this.emit();
           return;
         }
@@ -188,6 +339,7 @@
             this.phaseTotalSec = this.preset.restSec;
             this.endTimestamp = Date.now() + this.remainingSec * 1000;
             if (!this.muted) playCue(740, 0.14, 2, [80, 50, 80]);
+            this.announce('Descansa y respira profundo');
             this.emit();
             return;
           }
@@ -196,6 +348,7 @@
           this.phaseTotalSec = this.preset.workSec;
           this.endTimestamp = Date.now() + this.remainingSec * 1000;
           if (!this.muted) playCue(920, 0.14, 2, [100]);
+          this.announce(`¡Round ${this.currentRound}, vamos!`);
           this.emit();
         } else {
           this.currentRound++;
@@ -204,6 +357,7 @@
           this.phaseTotalSec = this.preset.workSec;
           this.endTimestamp = Date.now() + this.remainingSec * 1000;
           if (!this.muted) playCue(920, 0.14, 2, [100]);
+          this.announce(`¡Round ${this.currentRound}, vamos!`);
           this.emit();
         }
         return;
@@ -217,6 +371,11 @@
       this.phase = 'done';
       this.remainingSec = 0;
       if (!this.muted) playCue(980, 0.16, 3, [120, 70, 120, 70, 200]);
+      if (this.preset.mode === 'countdown') {
+        this.announce('¡Tiempo! Siguiente serie');
+      } else {
+        this.announce('¡Excelente! Bloque terminado');
+      }
       this.emit();
     }
 
@@ -235,7 +394,11 @@
           remainingSec: this.remainingSec,
           phaseTotalSec: this.phaseTotalSec,
           running: this.running,
-          muted: this.muted
+          muted: this.muted,
+          voiceEnabled: this.voiceEnabled,
+          voiceSupported: this.voiceSupported,
+          wakeLockActive: this.wakeLockActive,
+          wakeLockSupported: this.wakeLockSupported
         });
       }
     }

@@ -179,7 +179,10 @@
       </div>
 
       <div class="timer-display">
-        <span class="timer-phase-badge" id="timer-phase">Descanso 90s</span>
+        <div class="timer-top-pills">
+          <span class="timer-phase-badge" id="timer-phase">Descanso 90s</span>
+          <span class="timer-wakelock-pill" id="timer-wakelock-pill" style="display:none;">Pantalla activa</span>
+        </div>
         <div class="timer-clock tabular" id="timer-clock">01:30</div>
         <div class="timer-round-text" id="timer-round">Listo para iniciar</div>
         <div id="timer-hiit-box" style="display:none;"></div>
@@ -191,6 +194,9 @@
         <button type="button" class="timer-main-btn" id="timer-toggle-btn">Iniciar</button>
         <button type="button" class="timer-sub-btn" id="timer-reset-btn" aria-label="Reiniciar cronómetro" title="Reiniciar">
           <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+        </button>
+        <button type="button" class="timer-sub-btn" id="timer-voice-btn" aria-label="Activar o desactivar guía por voz" title="Guía por voz">
+          <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
         </button>
         <button type="button" class="timer-sub-btn" id="timer-mute-btn" aria-label="Silenciar o activar aviso sonoro" title="Sonido">
           <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
@@ -250,6 +256,16 @@
         </button>
       </div>
 
+      <div class="quick-reactions-wrap">
+        <div class="quick-reactions-label">Reacción rápida de 1 toque (envío inmediato)</div>
+        <div class="quick-reactions-grid" id="quick-reactions-grid">
+          <button type="button" class="quick-reaction-btn" data-quick-rx="fire"><img src="./assets/stickers/badge-fire.png" alt="" /><span>Con toda</span></button>
+          <button type="button" class="quick-reaction-btn" data-quick-rx="heart"><img src="./assets/stickers/badge-heart.png" alt="" /><span>Te amo</span></button>
+          <button type="button" class="quick-reaction-btn" data-quick-rx="highfive"><img src="./assets/stickers/badge-trophy.png" alt="" /><span>Choca 5</span></button>
+          <button type="button" class="quick-reaction-btn" data-quick-rx="water"><img src="./assets/stickers/badge-water.png" alt="" /><span>Agüita</span></button>
+        </div>
+      </div>
+
       <div class="quick-msgs" id="quick-msgs">
         <button type="button" class="quick-msg-chip" data-quick-msg="¡Tú puedes, amor! Con toda">¡Tú puedes, amor!</button>
         <button type="button" class="quick-msg-chip" data-quick-msg="¡Dale duro a esa serie!">¡Dale duro a esa serie!</button>
@@ -286,10 +302,29 @@
           <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
+      <div class="wr-tabs" role="tablist">
+        <button type="button" class="wr-tab-btn is-active" data-report-tab="week" role="tab" aria-selected="true">Esta Semana</button>
+        <button type="button" class="wr-tab-btn" data-report-tab="month" role="tab" aria-selected="false">Mes y Calendario</button>
+      </div>
       <div id="weekly-report-body" class="wr-body"></div>
       <button type="button" class="finish-btn" id="weekly-report-ok-btn" style="min-height:48px; margin-top:14px;">
         <span>¡A seguir con toda!</span>
       </button>
+    </div>
+  </div>
+
+  <!-- Floating Mini Timer Bar (visible when timer runs with modal closed) -->
+  <div id="floating-timer-bar" class="floating-timer-bar" aria-live="polite">
+    <button type="button" class="ftb-left" id="ftb-open-btn">
+      <span class="ftb-dot" aria-hidden="true"></span>
+      <span class="ftb-info">
+        <strong id="ftb-clock" class="tabular">01:30</strong>
+        <span id="ftb-label">Descanso</span>
+      </span>
+    </button>
+    <div class="ftb-actions">
+      <button type="button" class="ftb-btn" id="ftb-plus-btn">+15s</button>
+      <button type="button" class="ftb-btn is-stop" id="ftb-stop-btn" aria-label="Detener cronómetro">Parar</button>
     </div>
   </div>
 

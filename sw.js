@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'fitcouple-shell-v12';
+const SHELL_CACHE = 'fitcouple-shell-v13';
 const VIDEO_CACHE = 'fitcouple-videos-v1';
 const FONT_CACHE = 'fitcouple-fonts-v1';
 

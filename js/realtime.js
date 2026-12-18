@@ -95,10 +95,16 @@
     for (const d of allDates) {
       const cLog = (cloudObj.dailyLogs && cloudObj.dailyLogs[d]) || {};
       const lLog = (localObj.dailyLogs && localObj.dailyLogs[d]) || {};
+      const mergedSets = { ...(cLog.setsDone || {}) };
+      for (const [k, v] of Object.entries(lLog.setsDone || {})) {
+        mergedSets[k] = Math.max(Number(mergedSets[k] || 0), Number(v || 0));
+      }
       merged.dailyLogs[d] = {
         ...cLog,
         ...lLog,
+        startedAt: lLog.startedAt || cLog.startedAt || undefined,
         checked: { ...(cLog.checked || {}), ...(lLog.checked || {}) },
+        setsDone: mergedSets,
         sleep: { ...(cLog.sleep || {}), ...(lLog.sleep || {}) },
         kegel: { ...(cLog.kegel || {}), ...(lLog.kegel || {}) },
         waterMl: Math.max(Number(cLog.waterMl || 0), Number(lLog.waterMl || 0))

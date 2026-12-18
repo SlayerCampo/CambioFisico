@@ -889,7 +889,30 @@
     'Cada serie y cada minuto cuentan. Alejandro te aplaude hoy.',
     'Brillaste en tu entreno de hoy. ¡A hidratarte y descansar rico!'
   ];
+
+  const EXPRESS_EXERCISE_IDS = [
+    // Alejandro essentials (~30 min)
+    'push-1', 'push-2', 'push-3', 'push-5',
+    'pull-1', 'pull-2', 'pull-4', 'pull-6',
+    'legs-1', 'legs-2', 'legs-3', 'legs-5',
+    // Eileen essentials (~30 min)
+    'ei-mon-1', 'ei-mon-2', 'ei-mon-3', 'ei-mon-5',
+    'ei-tue-1', 'ei-tue-2', 'ei-tue-3', 'ei-tue-7',
+    'ei-wed-1', 'ei-wed-2', 'ei-wed-3',
+    'ei-thu-1', 'ei-thu-2', 'ei-thu-3', 'ei-thu-5',
+    'ei-fri-1', 'ei-fri-2', 'ei-fri-5', 'ei-fri-6'
+  ];
+
+  const QUICK_REACTIONS = [
+    { id: 'fire', label: 'Con toda', badge: './assets/stickers/badge-fire.png', text: '¡Con toda, amor! Tú puedes' },
+    { id: 'heart', label: 'Te amo', badge: './assets/stickers/badge-heart.png', text: '¡Te amo mucho, orgullo verte entrenar!' },
+    { id: 'highfive', label: 'Choca 5', badge: './assets/stickers/badge-trophy.png', text: '¡Choca esos 5, qué nivel!' },
+    { id: 'water', label: 'Agüita', badge: './assets/stickers/badge-water.png', text: '¡Recuerda tomar agüita y respirar bien!' }
+  ];
+
   window.FitCouple.DATA = {
+    EXPRESS_EXERCISE_IDS,
+    QUICK_REACTIONS,
     DAYS_META,
     PPL_ROTATION,
     GOLDEN_RULES,

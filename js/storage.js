@@ -74,6 +74,7 @@
     }
     const log = state.dailyLogs[dateKey];
     log.checked = log.checked || {};
+    log.setsDone = log.setsDone || {};
     log.sleep = log.sleep || {};
     log.kegel = log.kegel || {};
     if (typeof log.waterMl !== 'number') log.waterMl = 0;
@@ -222,11 +223,81 @@
     }
     const log = eileenState.dailyLogs[dateKey];
     log.checked = log.checked || {};
+    log.setsDone = log.setsDone || {};
     log.sleep = log.sleep || {};
     if (typeof log.waterMl !== 'number') log.waterMl = 0;
     return log;
   }
+
+  function getCoupleStreakInfo(aleState, eiState) {
+    const aleDays = (aleState && aleState.completedDays) || {};
+    const eiDays = (eiState && eiState.completedDays) || {};
+    const allKeys = new Set([...Object.keys(aleDays), ...Object.keys(eiDays)]);
+    let totalCoupleDays = 0;
+    for (const k of allKeys) {
+      if (aleDays[k] && eiDays[k]) totalCoupleDays++;
+    }
+
+    const today = new Date();
+    const cursor = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const todayKey = formatLocalDate(cursor);
+    const aleDoneToday = Boolean(aleDays[todayKey]);
+    const eiDoneToday = Boolean(eiDays[todayKey]);
+    const bothDoneToday = aleDoneToday && eiDoneToday;
+
+    let streak = 0;
+    if (bothDoneToday) {
+      streak++;
+      cursor.setDate(cursor.getDate() - 1);
+    } else {
+      cursor.setDate(cursor.getDate() - 1);
+    }
+
+    for (let i = 0; i < 365; i++) {
+      const key = formatLocalDate(cursor);
+      const dow = cursor.getDay();
+      if (aleDays[key] && eiDays[key]) {
+        streak++;
+      } else if (dow === 0 || dow === 6) {
+        // Weekend recovery days do not break couple streak
+      } else {
+        break;
+      }
+      cursor.setDate(cursor.getDate() - 1);
+    }
+
+    return {
+      streak,
+      totalCoupleDays,
+      aleDoneToday,
+      eiDoneToday,
+      bothDoneToday
+    };
+  }
+
+  function getMonthDates(year, monthIndex) {
+    const first = new Date(year, monthIndex, 1);
+    const totalDays = new Date(year, monthIndex + 1, 0).getDate();
+    const firstDow = first.getDay(); // 0=Sun..6=Sat
+    const leadingBlanks = firstDow === 0 ? 6 : firstDow - 1; // Monday-first grid
+    const todayKey = getTodayKey();
+    const days = [];
+    for (let day = 1; day <= totalDays; day++) {
+      const d = new Date(year, monthIndex, day);
+      const dateKey = formatLocalDate(d);
+      days.push({
+        dateKey,
+        dayIndex: d.getDay(),
+        dayNum: day,
+        isToday: dateKey === todayKey
+      });
+    }
+    return { year, monthIndex, leadingBlanks, days };
+  }
+
   window.FitCouple.Storage = {
+    getCoupleStreakInfo,
+    getMonthDates,
     formatLocalDate,
     getTodayKey,
     getMondayOfDate,
